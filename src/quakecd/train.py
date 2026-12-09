@@ -146,6 +146,12 @@ def main() -> None:
     rest = [p for p in model.parameters() if id(p) not in enc_ids]
     opt = torch.optim.AdamW([{"params": enc, "lr": t["lr"] * t["encoder_lr_mult"]},
                              {"params": rest, "lr": t["lr"]}], weight_decay=t["weight_decay"])
+    frac = t.get("fraction", 1.0)
+    if frac < 1.0:
+        # Same number of optimiser steps as the full-data run, so a smaller training set is not
+        # confounded with shorter training (data-efficiency study, RQ2).
+        t["epochs"] = int(round(t["epochs"] / frac))
+        t["val_every"] = int(round(t["val_every"] / frac))
     steps = t["epochs"] * len(train_dl)
     warm = len(train_dl) * t["warmup_epochs"]
     sched = torch.optim.lr_scheduler.LambdaLR(

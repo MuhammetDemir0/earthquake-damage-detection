@@ -1,0 +1,13 @@
+\begin{tabular}{lllllllll}
+\toprule
+ & pixel\_f1 & pixel\_iou & pixel\_precision & pixel\_recall & pixel\_oa & tile\_acc & tile\_f1 & seeds \\
+\midrule
+ResNet-CD (Nayir et al., 2025) & 29.45 & 19.75 & – & – & 95.93 & – & – & – \\
+effSAM-CD (Nayir et al., 2025) & 32.44 & 22.82 & – & – & 96.58 & – & – & – \\
+SAM-CD (Nayir et al., 2025) & 35.55 & 25.07 & – & – & 96.68 & – & – & – \\
+classical\_otsu & 9.28 & 4.87 & 5.04 & 58.13 & 67.89 & 19.08 & 31.48 & 1 \\
+classical\_rf & 35.73 ± 0.34 & 21.75 ± 0.25 & 31.40 ± 0.13 & 41.46 ± 0.70 & 95.79 ± 0.01 & 72.37 ± 0.54 & 50.00 ± 0.64 & 3 \\
+hybrid & 64.34 & 47.42 & 68.64 & 60.54 & 98.10 & 90.46 & 74.56 & 1 \\
+deep & 65.36 & 48.54 & 71.56 & 60.15 & 98.20 & 91.28 & 75.58 & 1 \\
+\bottomrule
+\end{tabular}

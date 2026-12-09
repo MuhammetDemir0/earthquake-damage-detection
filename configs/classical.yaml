@@ -1,0 +1,24 @@
+# Classical arms (RQ1). Run: python -m quakecd.run_classical --config configs/classical.yaml
+cache: default            # data/cache/<name>, built by: python -m quakecd.dip.cache_features
+seeds: [0, 1, 2]
+
+eval:
+  tile: 128               # tile-level task: 128x128 tiles
+  tau: 0.01              # tile is damaged if more than 1 % of its pixels (~41 m^2) are damaged
+  gsd_m: 0.5              # m / pixel used for the area error
+
+postprocess:              # shared morphological clean-up (dip/classical.py)
+  open_r: 2
+  close_r: 4
+  min_area: 64
+
+otsu:
+  experiment: classical_otsu
+  channels: [cva_lab, ssim_dissim, lbp_chi2]
+  use_shadow: true
+
+rf:
+  experiment: classical_rf
+  n_estimators: 300
+  min_samples_leaf: 2
+  max_features: sqrt

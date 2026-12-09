@@ -14,3 +14,9 @@ pyyaml>=6.0
 matplotlib>=3.9
 tqdm>=4.66
 pytest>=8.0
+# real-world study (Maxar scenes, Copernicus EMS validation, web map)
+rasterio>=1.4
+geopandas>=1.0
+pyogrio>=0.10
+shapely>=2.0
+folium>=0.17

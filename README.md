@@ -25,6 +25,19 @@ python scripts/eda.py
 pytest
 ```
 
+## Real-world study (unlabelled Maxar scene, Copernicus validation)
+```
+python -m quakecd.realworld.maxar --name islahiye --bbox 36.606 36.982 36.656 37.046 \
+    --pre-id 10300100E0287700 --post-id 1040010082698700          # COG windows only, ~8 min
+python -m quakecd.realworld.scene_infer --scene islahiye --run runs/deep/seed0
+python -m quakecd.realworld.validate --scene islahiye --experiment deep \
+    --cems data/external/cems_emsr648/EMSR648_AOI10_GRA_MONIT02_r1_RTP01_v1
+python -m quakecd.realworld.figures --scene islahiye --experiment deep   # figures + map.html
+```
+The Copernicus EMS EMSR648 AOI10 (Islahiye) grading vectors are downloaded from
+<https://mapping.emergency.copernicus.eu/activations/EMSR648> into `data/external/cems_emsr648/`
+(`EMSR648_AOI10_GRA_MONIT02_r1_RTP01_v1_vector.zip`, unzipped into a folder of the same name).
+
 ## Layout
 | path | content |
 |---|---|

@@ -16,3 +16,5 @@ report/*.out
 report/*.bbl
 report/*.blg
 *.egg-info/
+report/*.blg
+report/*.out

@@ -25,6 +25,14 @@ python scripts/eda.py
 pytest
 ```
 
+## Report
+```
+python scripts/make_report_tables.py     # every number and table in the paper, from runs/
+cd report && tectonic -X compile main.tex  # -> report/main.pdf (or latexmk -pdf main.tex)
+```
+`report/tables/numbers.tex` holds the numbers quoted in the text as LaTeX macros, so re-running
+experiments and the script updates the report without hand-copying.
+
 ## Explainability (RQ4)
 ```
 python -m quakecd.eval.xai          # ~2 min on GPU; writes runs/xai/ and report/figures/xai_*.png

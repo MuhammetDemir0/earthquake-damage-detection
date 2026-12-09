@@ -1,0 +1,489 @@
+% COMP 4360 Digital Image Processing - Final Project report
+% Build:   python scripts/make_report_tables.py   (numbers + tables from runs/)
+%          cd report && tectonic main.tex          (or: latexmk -pdf main.tex)
+\documentclass[conference,10pt]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{siunitx}
+\usepackage[round]{natbib}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\usepackage{placeins}
+
+\setcitestyle{authoryear,round,semicolon,aysep={,},yysep={,}}
+\graphicspath{{figures/}}
+\input{tables/numbers.tex}
+
+% ------------------------------------------------------------------ group details (edit here)
+\newcommand{\GroupName}{GroupD}
+\newcommand{\RepoURL}{\url{https://github.com/MuhammetDemir0/earthquake-damage-detection}}
+
+\begin{document}
+
+\title{Classical Image Processing Meets Deep Change Detection:\\
+Mapping Earthquake Building Damage from Satellite Image Pairs (Kahramanmara\c{s} 2023)}
+
+\author{\IEEEauthorblockN{Muhammet Demir, Mustafa Batu Demir, [Member 3], [Member 4], [Member 5]}
+\IEEEauthorblockA{COMP 4360 Digital Image Processing --- Final Project, Group \GroupName\\
+Instructor: Suphi U\c{c}ar \quad December 2026}}
+
+\maketitle
+
+% ================================================================== ABSTRACT (150-200 words)
+\begin{abstract}
+After the 6 February 2023 Kahramanmara\c{s} earthquakes, damage maps were needed within hours, while
+manual interpretation of very-high-resolution imagery takes days. We study how far classical digital
+image processing (DIP) and deep learning each go on this task, and how they interact. On the KATE-CD
+benchmark (486 pre/post pairs, 0.3--0.5\,m) we build one shared DIP chain (histogram matching, CLAHE,
+median and bilateral filtering, shadow detection) and an 11-channel change-feature stack (spectral,
+structural, GLCM and LBP texture). These features drive two classical detectors (Otsu thresholding and
+a superpixel Random Forest), and a Siamese U-Net that is trained either on RGB alone or with the DIP
+stack as an extra branch. On the test split the network reaches a pixel F1 of \DeepPixelFscore\,\% and a
+tile accuracy of \DeepTileAccuracy\,\%, against \ClassicalRfPixelFscore\,\% F1 for the best classical
+detector. Grad-CAM shows that the network relies on the same cues the Random Forest ranks highest
+(Spearman $\rho=\XaiRankDeepRf$). Finally, we map an entire unlabelled town (Islahiye, Maxar imagery)
+and validate against independent Copernicus EMS grading: destroyed blocks are separated from intact
+ones with AUC \CemsDestroyedVsNoneAucMeanProb{} and precision \CemsDestroyedVsNonePrecision.
+\end{abstract}
+
+\begin{IEEEkeywords}
+change detection, earthquake damage, histogram matching, texture features, Siamese U-Net, Grad-CAM
+\end{IEEEkeywords}
+
+% ================================================================== 1 INTRODUCTION
+\section{Introduction}
+The Mw\,7.8 and Mw\,7.5 earthquakes of 6 February 2023 struck eleven provinces of T\"urkiye and caused
+more than 50\,000 deaths. In such events search-and-rescue and relief logistics depend on knowing
+\emph{where} buildings collapsed, and very-high-resolution (VHR) satellite imagery acquired a day after
+the shock contains exactly that information. Mapping it by photo-interpretation, as the Copernicus
+Emergency Management Service did for the affected cities \citep{cems2023}, takes analysts several days
+per town. Automatic change detection between a pre-event and a post-event image could shorten this to
+minutes.
+
+The problem looks simple---``what changed between two images?''---but almost every pixel changes
+between two acquisitions: illumination, sun angle and therefore shadows, season (snow covered parts of the
+region on 7~February), atmospheric haze, viewing geometry and the sensor itself differ. Only about
+3\,\% of the pixels belong to collapsed buildings. A useful detector therefore has to suppress nuisance
+change and still respond to the specific spectral, structural and textural signature of rubble.
+Classical DIP offers explicit, interpretable tools for both halves of that job; deep networks learn them
+from data but are opaque. This project builds both on the same data and asks four research questions:
+
+\begin{itemize}
+\item \textbf{RQ1} How far do classical DIP features alone go (thresholding, Random Forest)?
+\item \textbf{RQ2} Do explicit DIP steps help a deep model---radiometric alignment of its inputs and the
+DIP feature stack as an extra input branch---especially with little training data?
+\item \textbf{RQ3} Does a model trained on KATE-CD transfer to a complete, unlabelled real scene?
+\item \textbf{RQ4} Does the network look at the same evidence as the classical features?
+\end{itemize}
+
+\textbf{Contributions.} (i) A single, configurable DIP chain shared by all models, with a dense
+box-filter formulation of GLCM texture that makes per-pixel Haralick features practical;
+(ii) a controlled comparison of classical, deep and hybrid detectors with three seeds and
+bootstrap confidence intervals on pixel, tile and object level; (iii) an explainability analysis that
+quantitatively links Grad-CAM to the classical change channels; (iv) an end-to-end deployment on a
+14\,424\,$\times$\,9\,252-pixel Maxar scene of Islahiye with an independent validation against Copernicus
+EMS grading, and an interactive demo. Code, configurations and figure scripts are public at \RepoURL.
+
+% ================================================================== 2 RELATED WORK
+\section{Related Work}
+\textbf{Classical change detection.} Early remote-sensing change detection compares co-registered
+images by differencing, ratioing and change-vector analysis (CVA), followed by a threshold
+\citep{singh1989,malila1980}. The ratio (log-ratio) operator is robust to multiplicative illumination
+change, CVA measures the magnitude of the spectral change vector, and Otsu's method \citep{otsu1979}
+selects the threshold without supervision. Texture descriptors such as Haralick's grey-level
+co-occurrence statistics \citep{haralick1973} and local binary patterns \citep{ojala2002} capture the
+loss of regular structure typical of rubble. Object-based variants first segment the image, e.g.\ with
+SLIC superpixels \citep{achanta2012}, and classify segments with a Random Forest \citep{breiman2001}.
+
+\textbf{Deep change detection.} Fully convolutional Siamese networks encode both images with shared
+weights and fuse features by concatenation or difference \citep{daudt2018}; attention-based
+\citep{chen2020stanet} and foundation-model-based variants such as SAM-CD \citep{ding2024samcd} followed.
+For building damage, the xBD dataset \citep{gupta2019xbd} and ChangeOS \citep{zheng2021changeos} established
+the localisation-plus-classification setting. KATE-CD \citep{musaoglu2025katecd} is the first public
+change-detection benchmark for the 2023 Kahramanmara\c{s} earthquakes; its authors evaluate SAM-CD with
+ResNet, FastSAM and EfficientSAM encoders.
+
+\textbf{Explainability.} Grad-CAM \citep{selvaraju2017} weights feature maps by the spatial mean of the
+gradient of a class score; \citet{vinogradova2020} adapt it to segmentation by using the summed logit of
+a pixel set as the score. We use this variant and compare the maps with hand-crafted change cues.
+
+% ================================================================== 3 PROBLEM AND DATA
+\section{Problem Formulation and Data}
+\label{sec:problem}
+Given a co-registered pair of RGB images $I_\text{pre}, I_\text{post}\in[0,255]^{H\times W\times 3}$ of
+the same area, we estimate a binary map $\hat{Y}\in\{0,1\}^{H\times W}$ of building damage. We evaluate
+three granularities: (a) \emph{pixel level} (precision, recall, F1 and IoU of the damaged class,
+micro-averaged over all test pixels, plus overall accuracy OA); (b) \emph{tile level}, the task
+formulated in our proposal: each $128\times128$ tile ($64\times64$\,m) is damaged if more than
+$\tau=1\,\%$ of its pixels are damaged (about 41\,m$^2$), applied identically to label and prediction;
+(c) \emph{object level}, the share of labelled damage regions (connected components) matched by a
+predicted region with IoU\,$\ge$\,0.5. OA is reported but not used for model selection: a detector that
+predicts ``no damage'' everywhere already reaches about 97\,\% OA.
+
+\textbf{KATE-CD} \citep{musaoglu2025katecd} (CC0) provides 486 pairs of $512\times512$ pixels from Maxar
+Open Data and Airbus Pl\'eiades imagery of seven cities, with binary masks of damaged buildings.
+We keep the official split of \PairsTrain/\PairsVal/\PairsTest{} pairs. Damage is rare and
+heavy-tailed: \DmgTrain\,\%, \DmgVal\,\% and \DmgTest\,\% of the pixels of the three splits are
+damaged, every pair contains some damage, and \TileposTest\,\% of the test tiles are positive at
+$\tau=1\,\%$ (\cref{fig:eda}). The released split carries no city information, so a city-wise
+generalisation study is not possible on KATE-CD itself; RQ3 addresses generalisation with an external
+scene instead.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\columnwidth]{eda_samples.png}
+\caption{KATE-CD examples: pre-event image, post-event image and damage label (red). The pairs differ in
+season, sun angle and sensor; snow and long shadows are common in the post-event images.}
+\label{fig:eda}
+\end{figure}
+
+% ================================================================== 4 METHODOLOGY
+\section{Methodology}
+\Cref{fig:pipeline} summarises the system. All arms share the same DIP front end and the same
+morphological back end, so differences between them isolate the detector.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=3.5mm and 4.5mm, font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=8.5mm, inner sep=2.5pt, fill=white},
+  dip/.style={box, fill=blue!7}, ai/.style={box, fill=orange!12}, io/.style={box, fill=gray!10},
+  arr/.style={-{Latex[length=1.6mm]}, semithick}]
+\node[io] (in) {pre / post\\RGB pair};
+\node[dip, right=of in] (s1) {\textbf{1 Radiometric}\\\textbf{alignment}\\hist.\ matching\\CLAHE on CIELAB $L$};
+\node[dip, right=of s1] (s2) {\textbf{2 Filtering}\\median $3\times3$\\bilateral ($d{=}7$)\\shadow mask};
+\node[dip, right=of s2] (s3) {\textbf{3 Change features}\\11 channels: spectral,\\structural, GLCM,\\LBP, shadow};
+\node[dip, above right=1mm and 6mm of s3] (otsu) {Otsu threshold\\(fused magnitude)};
+\node[dip, right=of s3] (rf) {SLIC superpixels\\+ Random Forest};
+\node[ai, below right=1mm and 6mm of s3] (net) {Siamese U-Net\\(+ DIP branch)};
+\node[dip, right=10mm of rf] (post) {\textbf{4 Morphology}\\opening $r{=}2$, closing $r{=}4$\\area $\ge$ 64\,px};
+\node[io, right=of post] (out) {damage map\\tile / object / m$^2$};
+\draw[arr] (in) -- (s1); \draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3);
+\draw[arr] (s3) |- (otsu); \draw[arr] (s3) -- (rf); \draw[arr] (s3.south) |- node[pos=0.75, below]{hybrid} (net);
+\draw[arr] (s1.south) |- ([yshift=-11mm]s3.south) -| ([xshift=-3mm]net.west) -- (net.west);
+\draw[arr] (otsu) -| (post); \draw[arr] (rf) -- (post); \draw[arr] (net) -| (post); \draw[arr] (post) -- (out);
+\begin{scope}[on background layer]
+\node[draw=blue!40, dashed, rounded corners, fit=(s1)(s2)(s3), inner sep=2mm, label={[font=\scriptsize\itshape]above:classical DIP front end}] {};
+\end{scope}
+\end{tikzpicture}
+\caption{System overview. Blue: classical DIP operations, orange: learned model. The aligned RGB pair
+feeds the network; the hybrid arm also receives the standardised feature stack. All arms share the
+morphological post-processing and the evaluation code.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{DIP Pipeline}
+\label{sec:dip}
+\textbf{Step 1 -- Radiometric alignment.} The two images are taken by different sensors in different
+seasons. We map the post image onto the pre image's intensity distribution by per-channel
+\emph{histogram matching} (inverse CDF lookup), then apply \emph{CLAHE} \citep{zuiderveld1994} (clip
+limit 2, $8\times8$ tiles) to the lightness channel of CIELAB only, so local contrast is equalised in
+shadows and haze without shifting hue. Geometric alignment is not needed for KATE-CD (pairs are
+co-registered), but is essential for real scenes (\cref{sec:realworld}): we estimate a global
+translation by \emph{phase correlation} \citep{kuglin1975} on a 4$\times$ down-sampled scene, refine it
+with \emph{ECC} maximisation \citep{evangelidis2008}, and correct the residual shift locally in every
+$512\times512$ window by a second phase correlation.
+
+\textbf{Step 2 -- Denoising and shadows.} A $3\times3$ median filter removes impulse noise and JPEG
+artefacts; an edge-preserving \emph{bilateral} filter \citep{tomasi1998} ($d=7$, $\sigma_c=40$,
+$\sigma_s=5$) smooths homogeneous surfaces while keeping roof edges. Shadows move between acquisitions
+and are the main source of false change. In shadow the lightness is low and the share of blue
+(sky-light) is high, so we combine an \emph{Otsu} threshold on CIELAB $L$, an absolute bound $L<110$
+and a blue-ratio test $B/(R+G+B)$ above the image median, and clean the mask with a morphological
+opening and closing using elliptical structuring elements. The union of the pre and post masks is
+one of the feature channels.
+
+\textbf{Step 3 -- Change features.} From the aligned, denoised pair we compute 11 dense per-pixel maps
+(\cref{fig:dipsteps}). \emph{Spectral}: absolute grey-level difference, log-ratio $\log\frac{I_b+1}{I_a+1}$
+(robust to multiplicative illumination), and CVA magnitude in CIELAB (perceptual colour change).
+\emph{Structural}: change of Sobel gradient magnitude, local structural dissimilarity $(1-\text{SSIM})/2$
+\citep{wang2004ssim} with a $7\times7$ window, and the change of local Canny edge density.
+\emph{Texture}: change of Haralick contrast, homogeneity and entropy, and the $\chi^2$ distance between
+local uniform-LBP histograms. GLCM features are usually computed by looping over windows, which is
+prohibitive per pixel. We quantise to 8 grey levels and form the pixel pairs $(q(\mathbf{x}),
+q(\mathbf{x}+\mathbf{d}))$ for the offsets $\{(0,1),(1,0)\}$ once; any window statistic that is a mean
+over pairs then becomes a $15\times15$ box filter (e.g.\ contrast $=\text{box}((q_a-q_b)^2)$), and the
+local co-occurrence matrix needed for entropy is the box-filtered one-hot encoding of the pair index.
+This is exact for the symmetric GLCM and takes milliseconds per image. The stack is cached once
+(float16) and shared by all arms.
+
+\textbf{Step 4 -- Post-processing.} Every binary map is cleaned by a morphological opening (disk,
+$r=2$), a closing ($r=4$) and removal of connected components below 64\,px (16\,m$^2$). Connected
+components also give the object count and damaged area in m$^2$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{dip_steps.png}
+\caption{DIP chain on a training pair: raw images, alignment (histogram matching + CLAHE), denoising,
+label and the 11 change channels (signed maps in blue/red).}
+\label{fig:dipsteps}
+\end{figure}
+
+\subsection{AI Models}
+\label{sec:ai}
+\textbf{Classical detectors (RQ1).} (a) \emph{Otsu}: the CVA, SSIM and LBP channels are normalised by
+their 99th percentile, averaged, Gaussian-smoothed and thresholded with Otsu's method; shadow pixels are
+suppressed. (b) \emph{SLIC + Random Forest}: SLIC \citep{achanta2012} partitions the aligned post image
+into about 700 superpixels ($\approx19\times19$\,px, the scale of a building part). Each superpixel is
+described by 42 features: mean and standard deviation of the 11 channels inside it, their mean in a
+$45\times45$ neighbourhood (block context), the CIELAB colour of pre, post and their difference, and the
+log area. A Random Forest \citep{breiman2001} (300 trees, balanced class weights) is trained on superpixels
+labelled damaged when at least half of their pixels are; its probability is painted back to pixels and
+thresholded at the value that maximises validation F1.
+
+\textbf{Siamese U-Net (deep arm).} A ResNet-34 encoder \citep{he2016} pretrained on ImageNet embeds both
+images with shared weights, giving feature maps $f^\ell_\text{pre}, f^\ell_\text{post}$ at strides
+$2,\dots,32$. At each scale they are fused as
+\begin{equation}
+g^\ell=\mathrm{ReLU}\!\left(\mathrm{BN}\!\left(W^\ell_{1\times1}\ast\left[f^\ell_\text{pre},\,f^\ell_\text{post},\,
+|f^\ell_\text{pre}-f^\ell_\text{post}|\right]\right)\right),
+\end{equation}
+so the decoder sees both what was there and what changed \citep{daudt2018}. A U-Net decoder
+\citep{ronneberger2015} with skip connections upsamples $g$ to a one-channel logit map. The inputs are
+the radiometrically aligned images (Step~1).
+
+\textbf{Hybrid arm.} The 11 change channels, standardised with training-split statistics, pass through a
+light CNN (six stages of two $3\times3$ conv--BN--ReLU blocks, 16--64 channels, stride 2 from the
+second stage) that produces one map per encoder stride; each is concatenated into $g^\ell$. The
+pretrained RGB stem is untouched and the branch adds only 0.23\,M parameters, so deep vs.\ hybrid
+isolates the contribution of the classical features.
+
+\textbf{Training.} Both networks minimise binary cross-entropy (positive weight 2) plus soft Dice loss
+\citep{milletari2016} on random $256\times256$ crops with the eight dihedral (D4) transformations and
+independent colour jitter of the two dates. We use AdamW \citep{loshchilov2019} (learning rate
+$3\cdot10^{-4}$, encoder $0.3\times$, weight decay $10^{-4}$), two warm-up epochs, cosine decay,
+mixed precision, batch 8 and 60 epochs. The checkpoint with the best validation F1 is kept and the
+decision threshold is tuned on the validation split (\ThrDeep{} for the deep and \ThrHybrid{} for the
+hybrid arm, seed 0). Inference uses full $512\times512$ images with D4 test-time augmentation.
+
+% ================================================================== 5 EXPERIMENTAL SETUP
+\section{Experimental Setup}
+\textbf{Protocol.} All models are selected on the validation split only; the test split is evaluated
+once per run. Learned arms are trained with three seeds (0,\,1,\,2) and we report mean\,$\pm$\,standard
+deviation; the hybrid row currently aggregates \HybridSeeds{} seeds. For single runs we also compute
+95\,\% bootstrap confidence intervals over test images \citep{efron1993}.
+\textbf{Ablations (RQ2).} Deep and hybrid arms are retrained with 25\,\% and 50\,\% of the training
+pairs (a fixed random subset; epochs scaled so that the number of updates is constant) and without
+radiometric alignment (raw RGB inputs; for the hybrid arm also features computed without Step~1).
+\textbf{Real scene (RQ3).} We query the Maxar Open Data STAC catalogue \citep{maxar2023} for the event, keep pre/post pairs
+with low off-nadir angle, and read only the windows of the cloud-optimised GeoTIFFs that cover the area
+of interest. The chosen scene is Islahiye (Gaziantep): WorldView-2 on 27 December 2022 (0.49\,m) and
+WorldView-3 on 7 February 2023 (0.31\,m, 6$^\circ$ off-nadir), resampled to a common 0.5\,m UTM grid.
+The reference is the Copernicus EMS EMSR648 grading map of the town \citep{cems2023}, produced by
+photo-interpretation of Pl\'eiades imagery (different sensor and analysts): \CemsBlocks{} building blocks
+graded \emph{no visible damage}, \emph{possibly damaged}, \emph{damaged} or \emph{destroyed}.
+\textbf{Implementation.} Python 3.13, PyTorch with segmentation-models-pytorch \citep{iakubovskii2019},
+OpenCV and scikit-image for DIP, scikit-learn for the Random Forest, rasterio/GeoPandas for geodata,
+one laptop GPU (RTX 4050, 6\,GB). One deep run takes about 15\,min, a hybrid run about 26\,min.
+Every experiment is one command with a YAML configuration and fixed seeds; all tables and numbers in
+this report are generated from the run folders by a script.
+
+% ================================================================== 6 RESULTS
+\section{Results}
+
+\subsection{Quantitative Results}
+\label{sec:quant}
+\begin{table*}[t]
+\centering
+\caption{Test split (38 pairs). Mean\,$\pm$\,std over seeds; percentages. Tile level: $128\times128$ tiles,
+damaged if $>1\,\%$ of the pixels are damaged. Object: share of labelled damage regions found with IoU\,$\ge$\,0.5.}
+\label{tab:main}
+\input{tables/results_main.tex}
+\end{table*}
+
+\textbf{RQ1 -- classical features.} \Cref{tab:main} shows a large gap between unsupervised and supervised
+use of the same features. Otsu thresholding finds \ClassicalOtsuPixelRecall\,\% of the damaged pixels
+but at \ClassicalOtsuPixelPrecision\,\% precision (F1 \ClassicalOtsuPixelFscore\,\%): a single global
+threshold cannot tell rubble from the many other changes---shadows, snow, vehicles, vegetation. The
+superpixel Random Forest learns which combination of cues matters and raises F1 to
+\ClassicalRfPixelFscore\,\% and tile accuracy to \ClassicalRfTileAccuracy\,\%, with very small variance
+across seeds. Its most important features are block-context means of edge-density change, absolute
+difference and SSIM dissimilarity (\cref{fig:xaichannels}, left).
+
+\textbf{Deep vs.\ classical.} The Siamese U-Net nearly doubles the pixel F1 of the Random Forest
+(\DeepPixelFscore\,$\pm$\,\DeepPixelFscoreStd\,\% vs.\ \ClassicalRfPixelFscore\,\%) and IoU, and reaches a
+tile accuracy of \DeepTileAccuracy\,\%, above the 90\,\% target stated in our proposal. It also finds
+\DeepObjectDetectionRate\,\% of the damage regions with IoU\,$\ge$\,0.5, against \ClassicalRfObjectDetectionRate\,\% for
+the Random Forest. Its remaining errors are mostly missed parts of large rubble fields (recall
+\DeepPixelRecall\,\% vs.\ precision \DeepPixelPrecision\,\%).
+
+\textbf{Hybrid.} With the full training set the DIP branch does not change the mean F1
+(\HybridPixelFscore\,\% vs.\ \DeepPixelFscore\,\%, $\Delta=\GapFull$), but it shifts the operating point to
+higher recall (\HybridPixelRecall\,\% vs.\ \DeepPixelRecall\,\%) and higher object detection rate
+(\HybridObjectDetectionRate\,\%), and its seed-to-seed spread is markedly smaller
+($\pm$\,\HybridPixelFscoreStd{} vs.\ $\pm$\,\DeepPixelFscoreStd). The explicit features thus act as a
+stabilising prior rather than as new information for a network that already has 404 training pairs.
+
+\textbf{RQ2 -- ablations.} \Cref{tab:ablation} reports the data-efficiency and alignment studies.
+% TODO(after the queue): interpret the 25/50 % rows and the alignment row once all seeds are in.
+With 50\,\% and 25\,\% of the training pairs the deep arm reaches \DeepHalfFscore\,\% and
+\DeepQuarterFscore\,\% F1 and the hybrid arm \HybridHalfFscore\,\% and \HybridQuarterFscore\,\%
+($\Delta=\GapHalf$ and $\GapQuarter$). Without radiometric alignment the F1 is \DeepNoalignFscore\,\% (deep)
+and \HybridNoalignFscore\,\% (hybrid).
+
+\begin{table}[t]
+\centering
+\caption{RQ2 ablations, test pixel F1/IoU (\%), mean\,$\pm$\,std over seeds.}
+\label{tab:ablation}
+\resizebox{\columnwidth}{!}{\input{tables/ablation.tex}}
+\end{table}
+
+\textbf{Comparison with published baselines.} \Cref{tab:published} lists the scores released with the
+KATE-CD benchmark next to ours. The repository maps the paper's main table to its validation scores,
+so we compare on the validation split; the metric definition (micro-averaged F1 and IoU of the damaged
+class) is the same in their evaluation code and ours. Our Random Forest is on par with their
+ResNet-CD baseline, and both networks exceed the best published model (SAM-CD) by about 20 F1 points.
+Because training protocols differ and we could not consult the full paper, we treat this comparison as
+indicative rather than as a controlled benchmark result.
+
+\begin{table}[t]
+\centering
+\caption{Validation split, comparison with the KATE-CD baselines \citep{musaoglu2025katecd}
+(values from the released checkpoints).}
+\label{tab:published}
+\resizebox{\columnwidth}{!}{\input{tables/results_published.tex}}
+\end{table}
+
+\subsection{Qualitative Results}
+\label{sec:qual}
+\Cref{fig:gallery} compares all arms on five test pairs. Otsu marks every strong change, including
+shadow edges, snow-covered roofs (test/0008) and vehicles, which explains its low precision. The Random
+Forest removes most of these false alarms but produces blocky, superpixel-shaped regions and misses parts
+of large collapses. Both networks delineate rubble fields closely; their typical errors are missed
+margins of large damage areas (blue) and isolated false alarms on construction sites or bare soil
+(red). On the snow scene the hybrid arm, which also sees the shadow and texture channels, keeps a larger
+part of the collapsed block.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{gallery_test.png}
+\caption{Test predictions of the four arms (seed 0). Green: correct damage, red: false alarm, blue: missed
+damage; the per-image F1 is given above each panel.}
+\label{fig:gallery}
+\end{figure*}
+
+\subsection{Analysis: Linking DIP and AI Features (RQ4)}
+\label{sec:xai}
+\textbf{Localisation.} For every test image we compute Grad-CAM on the fused bi-temporal features at
+strides 8, 16 and 32, with the mean logit over the pixels the model predicts as damaged as the score
+\citep{vinogradova2020}. On average \XaiInGtDeep\,\% of the CAM energy lies inside the (dilated) label,
+which covers only \XaiGtShare\,\% of the image: a median concentration of
+\XaiGainDeep$\times$ over a uniform map, for both arms (\cref{fig:xaigallery}).
+
+\textbf{Does the network use classical cues?} The deep arm never sees the DIP stack. We therefore
+correlate (Spearman, at $128\times128$) its Grad-CAM with each change channel. The highest agreement
+is with \XaiTopOne, \XaiTopTwo{} and \XaiTopThree{} ($\rho$ up to \XaiTopRho). The absolute values are
+small because Grad-CAM is coarse---its correlation with the label itself is only \XaiRhoGt---but the
+\emph{ranking} of channels by CAM agreement matches the Random Forest's importance ranking
+($\rho=\XaiRankDeepRf$, $p=\XaiRankDeepRfP$; hybrid arm $\rho=\XaiRankHybridRf$, $p\XaiRankHybridRfP$),
+\cref{fig:xaichannels}. Two independently trained models, one on hand-crafted features and one on raw
+pixels, agree on which kind of change signals collapse: loss of local structure and perceptual colour
+change, rather than raw brightness ratio or global texture contrast.
+
+\textbf{What does the hybrid arm use?} Occluding one standardised channel (replacing it by its training
+mean) on all test images lowers the F1 by at most \OccMaxSingle{} points (largest for \OccMaxChannel),
+i.e.\ the channels are largely redundant with each other and with the RGB path. Removing the whole DIP
+input lowers the F1 from \OccBase\,\% to \OccAll\,\% for the \OccSeeds{} seeds examined (no TTA):
+how strongly a hybrid model leans on the classical branch varies between training runs, which is
+consistent with its role as a prior rather than a necessary input.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{xai_gallery.png}
+\caption{Grad-CAM on test pairs (label outlined in cyan). Columns: post image, deep probability, deep and
+hybrid Grad-CAM, and the DIP channel with the highest CAM correlation for that image. Last row: a small
+collapse that both networks miss; the CAM points elsewhere.}
+\label{fig:xaigallery}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{xai_channels.png}
+\caption{Importance of the 11 classical change channels from four views: Random Forest impurity
+importance, Grad-CAM agreement of the deep arm, gradient\,$\times$\,input share and occlusion F1 drop
+of the hybrid arm (mean\,$\pm$\,std over seeds). Gradient\,$\times$\,input is almost uniform over the
+standardised channels and therefore uninformative; occlusion is the causal measure.}
+\label{fig:xaichannels}
+\end{figure*}
+
+\subsection{Real-World Validation: Islahiye (RQ3)}
+\label{sec:realworld}
+Unlike KATE-CD patches, the Maxar scene is not co-registered: the global phase-correlation/ECC step
+measures a shift of (\SceneShiftX, \SceneShiftY)\,px (about 4.6\,m) between the dates, and the local
+phase correlation is accepted in \SceneLocalAccepted\,\% of the \SceneWindows{} windows, with a residual
+median shift below one pixel. The deep arm then processes the scene in overlapping $512\times512$
+windows (stride 384) whose predictions are blended with a Hann weight to avoid seams. The full
+$7.2\times4.6$\,km scene takes under five minutes and yields \SceneDamagedArea\,m$^2$ of damage.
+
+\begin{table}[t]
+\centering
+\caption{Islahiye: block-level agreement with Copernicus EMS EMSR648. A block is predicted damaged if
+$\ge10\,\%$ of its area is in our mask (rule fixed in advance); AUC uses the mean damage probability.}
+\label{tab:realworld}
+\resizebox{\columnwidth}{!}{\input{tables/realworld.tex}}
+\end{table}
+
+\Cref{tab:realworld} compares the map with the Copernicus blocks. \emph{Destroyed} blocks are separated
+from \emph{no visible damage} with AUC \CemsDestroyedVsNoneAucMeanProb: with the fixed 10\,\% rule we find
+\CemsDestroyedVsNoneTp{} of the \CemsDestroyedVsNoneNpos{} destroyed blocks while raising a single false
+alarm among \CemsDestroyedVsNoneNneg{} intact ones (precision \CemsDestroyedVsNonePrecision). Blocks graded
+\emph{damaged} are rarely detected, so recall drops when they are counted as positives
+(\CemsDamagedDestroyedVsNoneRecall). This is the expected behaviour: KATE-CD labels collapsed buildings,
+and partial damage such as cracked walls or failed ground floors is not visible from above in near-nadir
+imagery. The most instructive miss (\cref{fig:islahiye}, bottom) is a building whose storeys collapsed
+onto each other while the red roof stayed intact---invisible to any optical change detector. Overall the
+predicted damaged share increases monotonically with the Copernicus grade (Spearman $\rho=\CemsRho$,
+\cref{fig:grades}), a meaningful result for a model never trained on this town or this sensor pair.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{realworld_islahiye_grades.png}
+\caption{Islahiye: predicted damaged share of each Copernicus block, by grade.}
+\label{fig:grades}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{realworld_islahiye_zooms.png}
+\caption{Islahiye, Copernicus \emph{destroyed} blocks (yellow): the three best detected and the worst
+missed one (pancake collapse under an intact roof).}
+\label{fig:islahiye}
+\end{figure}
+
+% ================================================================== 7 CONCLUSION
+\FloatBarrier
+\section{Conclusion}
+We built a reproducible earthquake-damage mapping system in which classical DIP and deep learning share
+one pipeline. Classical features carry real signal---a Random Forest on them matches a published deep
+baseline---but a global threshold cannot separate damage from nuisance change. A Siamese U-Net on
+radiometrically aligned images reaches \DeepPixelFscore\,\% pixel F1 and \DeepTileAccuracy\,\% tile
+accuracy on KATE-CD. Feeding the DIP stack into the network stabilises training and raises recall but
+does not raise the mean F1 when 404 training pairs are available. The explainability analysis shows
+that the network, without being told, relies on the same structural and colour-change cues that the
+Random Forest ranks highest. On a complete, unlabelled town the model separates destroyed from intact
+blocks with AUC \CemsDestroyedVsNoneAucMeanProb{} and almost no false alarms when compared with an
+independent expert map.
+
+\textbf{Limitations and future work.} KATE-CD has no city information, so we could not test transfer
+between cities within the benchmark; the real-world study covers one town. The labels and our model
+describe collapse visible from above; partial damage needs oblique imagery, SAR or building-level
+reasoning. The comparison with published numbers is not a controlled one. Promising next steps are
+building-footprint priors (OpenStreetMap) to report damage per building, pretraining on xBD, and a
+multi-town validation with further Copernicus maps.
+
+\textbf{Data and licences.} KATE-CD: CC0. Maxar Open Data: CC BY-NC 4.0. Copernicus EMS products:
+\copyright{} European Union, 2023.
+
+\bibliographystyle{apalike}
+\bibliography{references}
+
+\end{document}

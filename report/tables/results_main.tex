@@ -1,0 +1,12 @@
+\begin{tabular}{lc cccc c cc c}
+\toprule
+ & & \multicolumn{5}{c}{Pixel level} & \multicolumn{2}{c}{Tile level} & Object \\
+\cmidrule(lr){3-7}\cmidrule(lr){8-9}\cmidrule(lr){10-10}
+Method & Seeds & F1 & IoU & Prec. & Rec. & OA & Acc. & F1 & Det. rate \\
+\midrule
+Classical: Otsu + morphology & 1 & 9.3 & 4.9 & 5.0 & 58.1 & 67.9 & 19.1 & 31.5 & 5.5 \\
+Classical: SLIC + Random Forest & 3 & 35.7\,$\pm$\,0.3 & 21.8\,$\pm$\,0.2 & 31.4\,$\pm$\,0.1 & 41.5\,$\pm$\,0.7 & 95.8\,$\pm$\,0.0 & 72.4\,$\pm$\,0.5 & 50.0\,$\pm$\,0.6 & 17.4\,$\pm$\,1.3 \\
+Deep: Siamese U-Net (RGB) & 3 & \textbf{64.2\,$\pm$\,1.9} & \textbf{47.3\,$\pm$\,2.0} & \textbf{72.6\,$\pm$\,1.2} & 57.7\,$\pm$\,3.7 & \textbf{98.2\,$\pm$\,0.0} & \textbf{91.3\,$\pm$\,0.1} & \textbf{75.3\,$\pm$\,1.0} & 51.6\,$\pm$\,4.7 \\
+Hybrid: U-Net + DIP branch & 2 & 64.0\,$\pm$\,0.3 & 47.1\,$\pm$\,0.3 & 68.6\,$\pm$\,0.0 & \textbf{60.0\,$\pm$\,0.5} & 98.1\,$\pm$\,0.0 & 90.4\,$\pm$\,0.1 & 73.9\,$\pm$\,0.6 & \textbf{54.8\,$\pm$\,0.0} \\
+\bottomrule
+\end{tabular}

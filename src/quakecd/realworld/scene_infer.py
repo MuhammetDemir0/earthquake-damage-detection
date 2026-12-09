@@ -11,7 +11,7 @@ Pipeline (every step is a classical DIP operation except the network forward pas
  4. sliding-window inference (512 px windows, stride 384) with D4 test-time augmentation, blended with
     a cosine (Hann) weight so window borders do not leave seams;
  5. threshold tuned on the KATE-CD validation split + morphological post-processing;
-outputs prob.tif (uint8, 0-255), mask.tif (uint8 0/1) with the scene georeference, and a registration log.
+works for the deep and the hybrid arm (quakecd.predict); outputs prob.tif (uint8, 0-255), mask.tif (uint8 0/1) with the scene georeference, and a registration log.
 """
 from __future__ import annotations
 
@@ -22,17 +22,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 import rasterio
-import torch
-import yaml
 from tqdm import tqdm
 
-from quakecd.data.dataset import MEAN, STD
-from quakecd.dip.align import radiometric_align
-from quakecd.dip.classical import postprocess
-from quakecd.models.siamese_unet import SiameseUNet
+from quakecd.predict import load_run, predict, shift_image
 from quakecd.realworld.maxar import REALWORLD
-
-WIN, STRIDE = 512, 384
 
 
 def read_rgb(path) -> tuple[np.ndarray, dict]:
@@ -66,52 +59,6 @@ def global_shift(pre: np.ndarray, post: np.ndarray, crop: int = 4096) -> dict:
             "ecc": [float(warp[0, 2]), float(warp[1, 2])], "ecc_converged": ok}
 
 
-def apply_shift(img: np.ndarray, dx: float, dy: float) -> np.ndarray:
-    m = np.float32([[1, 0, -dx], [0, 1, -dy]])
-    return cv2.warpAffine(img, m, (img.shape[1], img.shape[0]), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-
-
-def local_shift(a: np.ndarray, b: np.ndarray, max_shift: float = 8.0, min_resp: float = 0.08):
-    ga, gb = _gray(a).astype(np.float32), _gray(b).astype(np.float32)
-    (dx, dy), resp = cv2.phaseCorrelate(ga, gb, cv2.createHanningWindow(ga.shape[::-1], cv2.CV_32F))
-    ok = resp >= min_resp and abs(dx) <= max_shift and abs(dy) <= max_shift
-    return (dx, dy, resp, ok)
-
-
-def blend_weight(n: int = WIN) -> np.ndarray:
-    w = np.hanning(n).astype(np.float32) + 1e-3
-    return np.outer(w, w)
-
-
-def _to_tensor(x: np.ndarray) -> torch.Tensor:
-    return torch.from_numpy(((x.astype(np.float32) / 255.0 - MEAN) / STD).transpose(2, 0, 1).copy())
-
-
-@torch.no_grad()
-def predict_batch(model, pre_b: torch.Tensor, post_b: torch.Tensor) -> np.ndarray:
-    p = 0
-    for k in range(4):
-        for flip in (False, True):
-            a, b = torch.rot90(pre_b, k, (2, 3)), torch.rot90(post_b, k, (2, 3))
-            if flip:
-                a, b = torch.flip(a, (3,)), torch.flip(b, (3,))
-            with torch.autocast("cuda", dtype=torch.float16):
-                y = torch.sigmoid(model(a, b).float())
-            y = torch.flip(y, (3,)) if flip else y
-            p = p + torch.rot90(y, -k, (2, 3))
-    return (p / 8)[:, 0].cpu().numpy()
-
-
-def windows(h: int, w: int):
-    ys = list(range(0, max(1, h - WIN) + 1, STRIDE))
-    xs = list(range(0, max(1, w - WIN) + 1, STRIDE))
-    if ys[-1] + WIN < h:
-        ys.append(h - WIN)
-    if xs[-1] + WIN < w:
-        xs.append(w - WIN)
-    return [(y, x) for y in ys for x in xs]
-
-
 def run(scene: str, run_dir: Path, batch: int = 4, local_reg: bool = True) -> None:
     out = REALWORLD / scene / run_dir.parent.name
     out.mkdir(parents=True, exist_ok=True)
@@ -120,42 +67,15 @@ def run(scene: str, run_dir: Path, batch: int = 4, local_reg: bool = True) -> No
     valid = (pre.max(2) > 0) & (post.max(2) > 0)
 
     reg = global_shift(pre, post)
-    dx, dy = reg["ecc"]
-    post = apply_shift(post, dx, dy)
+    post = shift_image(post, *reg["ecc"])
     print(f"global shift: phase corr {reg['phase_corr']}, ECC {reg['ecc']}", flush=True)
 
-    cfg = yaml.safe_load(open(run_dir / "config.yaml"))
-    thr = json.loads((run_dir / "metrics_val.json").read_text())["threshold"]
-    if cfg["model"]["dip"]:
-        raise SystemExit("scene inference currently supports the RGB (deep) arm only")
-    model = SiameseUNet(cfg["model"]["encoder"], weights=None).cuda().eval()
-    model.load_state_dict(torch.load(run_dir / "best.pth", map_location="cuda"))
-
-    h, w = pre.shape[:2]
-    acc = np.zeros((h, w), np.float32)
-    wsum = np.zeros((h, w), np.float32)
-    wt = blend_weight()
-    shifts = []
-    wins = windows(h, w)
-    for i in tqdm(range(0, len(wins), batch), desc="windows"):
-        chunk = wins[i:i + batch]
-        a_list, b_list = [], []
-        for (y, x) in chunk:
-            a, b = pre[y:y + WIN, x:x + WIN], post[y:y + WIN, x:x + WIN]
-            if local_reg:
-                sx, sy, resp, ok = local_shift(a, b)
-                shifts.append([y, x, sx, sy, resp, ok])
-                if ok:
-                    b = apply_shift(b, sx, sy)
-            a, b = radiometric_align(a, b)
-            a_list.append(_to_tensor(a))
-            b_list.append(_to_tensor(b))
-        probs = predict_batch(model, torch.stack(a_list).cuda(), torch.stack(b_list).cuda())
-        for (y, x), p in zip(chunk, probs):
-            acc[y:y + WIN, x:x + WIN] += p * wt
-            wsum[y:y + WIN, x:x + WIN] += wt
-    prob = np.where(valid, acc / np.maximum(wsum, 1e-6), 0)
-    mask = postprocess(prob >= thr, **cfg["postprocess"]) * valid
+    model = load_run(run_dir)
+    shifts: list = []
+    prob = predict(model, pre, post, local_reg=local_reg, batch=batch, shift_log=shifts,
+                   progress=lambda it: tqdm(it, desc="windows"))
+    prob = np.where(valid, prob, 0)
+    mask = model.binarise(prob) * valid
 
     prof = profile.copy()
     prof.update(count=1, dtype="uint8", nodata=None, photometric="MINISBLACK")
@@ -163,14 +83,14 @@ def run(scene: str, run_dir: Path, batch: int = 4, local_reg: bool = True) -> No
         d.write((prob * 255).round().astype(np.uint8)[None])
     with rasterio.open(out / "mask.tif", "w", **prof) as d:
         d.write(mask.astype(np.uint8)[None])
-    s = np.array([r[2:5] + [r[5]] for r in shifts], float) if shifts else np.zeros((0, 4))
-    log = {"run": str(run_dir), "threshold": thr, "global": reg, "windows": len(wins),
-           "local_accepted": float(s[:, 3].mean()) if len(s) else 0.0,
-           "local_shift_median_px": [float(np.median(s[s[:, 3] > 0, 0])), float(np.median(s[s[:, 3] > 0, 1]))]
-           if len(s) and s[:, 3].any() else None,
+    s = np.array(shifts, float) if shifts else np.zeros((0, 6))
+    ok = s[:, 5] > 0
+    log = {"run": str(run_dir), "threshold": model.threshold, "global": reg, "windows": len(s),
+           "local_accepted": float(ok.mean()) if len(s) else 0.0,
+           "local_shift_median_px": [float(np.median(s[ok, 2])), float(np.median(s[ok, 3]))] if ok.any() else None,
            "damaged_area_m2": float(mask.sum() * abs(profile["transform"].a) ** 2)}
     (out / "inference.json").write_text(json.dumps(log, indent=2))
-    np.save(out / "local_shifts.npy", np.array(shifts, float))
+    np.save(out / "local_shifts.npy", s)
     print(json.dumps(log, indent=2))
 
 

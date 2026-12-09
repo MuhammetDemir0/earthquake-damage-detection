@@ -25,6 +25,15 @@ python scripts/eda.py
 pytest
 ```
 
+## Interactive demo
+```
+python app/gradio_app.py        # http://127.0.0.1:7860
+```
+Three tabs: KATE-CD test pairs (deep vs hybrid, alignment on/off, TP/FP/FN map, scores, DIP feature maps),
+your own pre/post pair (any size, sliding-window inference with local co-registration), and the Islahiye
+Maxar scene next to the Copernicus grading (shown once the real-world study below has been run).
+Python API used by the demo and the scene study: `quakecd.predict.load_run` / `predict`.
+
 ## Real-world study (unlabelled Maxar scene, Copernicus validation)
 ```
 python -m quakecd.realworld.maxar --name islahiye --bbox 36.606 36.982 36.656 37.046 \

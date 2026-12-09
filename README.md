@@ -25,6 +25,14 @@ python scripts/eda.py
 pytest
 ```
 
+## Explainability (RQ4)
+```
+python -m quakecd.eval.xai          # ~2 min on GPU; writes runs/xai/ and report/figures/xai_*.png
+```
+Grad-CAM on the fused bi-temporal features (strides 8/16/32), its rank correlation with each DIP change
+channel, gradient x input and channel occlusion on the hybrid arm's DIP branch, and the agreement of
+these channel rankings with the Random-Forest importance.
+
 ## Interactive demo
 ```
 python app/gradio_app.py        # http://127.0.0.1:7860

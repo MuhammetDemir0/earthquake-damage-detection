@@ -1,0 +1,48 @@
+{
+  "pairs": {
+    "test": 38,
+    "train": 404,
+    "val": 44
+  },
+  "image_sizes": [
+    {
+      "height": 512,
+      "width": 512,
+      "n": 486
+    }
+  ],
+  "damaged_pixel_frac": {
+    "test": 0.0283,
+    "train": 0.0367,
+    "val": 0.032
+  },
+  "pairs_with_damage": {
+    "test": 1.0,
+    "train": 1.0,
+    "val": 1.0
+  },
+  "tiles_per_split": {
+    "test": 608,
+    "train": 6464,
+    "val": 704
+  },
+  "tile_positive_rate": {
+    "tau=0.0": {
+      "test": 0.217,
+      "train": 0.253,
+      "val": 0.256
+    },
+    "tau=0.01": {
+      "test": 0.186,
+      "train": 0.222,
+      "val": 0.216
+    },
+    "tau=0.05": {
+      "test": 0.148,
+      "train": 0.176,
+      "val": 0.162
+    }
+  },
+  "duplicate_pre_images": 0,
+  "duplicate_post_images": 0
+}

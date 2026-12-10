@@ -321,14 +321,24 @@ the Random Forest. Its remaining errors are mostly missed parts of large rubble 
 higher recall (\HybridPixelRecall\,\% vs.\ \DeepPixelRecall\,\%) and higher object detection rate
 (\HybridObjectDetectionRate\,\%), and its seed-to-seed spread is markedly smaller
 ($\pm$\,\HybridPixelFscoreStd{} vs.\ $\pm$\,\DeepPixelFscoreStd). The explicit features thus act as a
-stabilising prior rather than as new information for a network that already has 404 training pairs.
+stabilising prior rather than as new information for the network; RQ2 tests whether this changes
+with less data.
 
-\textbf{RQ2 -- ablations.} \Cref{tab:ablation} reports the data-efficiency and alignment studies.
-% TODO(after the queue): interpret the 25/50 % rows and the alignment row once all seeds are in.
-With 50\,\% and 25\,\% of the training pairs the deep arm reaches \DeepHalfFscore\,\% and
+\textbf{RQ2 -- ablations.} \Cref{tab:ablation} reports the data-efficiency and alignment studies
+(three seeds each). We expected the DIP branch to matter most when training data is scarce. It does not:
+with 50\,\% and 25\,\% of the training pairs the deep arm reaches \DeepHalfFscore\,\% and
 \DeepQuarterFscore\,\% F1 and the hybrid arm \HybridHalfFscore\,\% and \HybridQuarterFscore\,\%
-($\Delta=\GapHalf$ and $\GapQuarter$). Without radiometric alignment the F1 is \DeepNoalignFscore\,\% (deep)
-and \HybridNoalignFscore\,\% (hybrid).
+($\Delta=\GapHalf$ and $\GapQuarter$ points), differences well inside one standard deviation. Both arms
+are remarkably data-efficient: a quarter of the data (101 pairs) costs only four to five F1 points, which we
+attribute to the ImageNet encoder and the D4 and photometric augmentation. Switching off radiometric
+alignment does not hurt either (\DeepNoalignFscore\,\% deep, \HybridNoalignFscore\,\% hybrid, again within
+noise). KATE-CD patches are already co-registered and acquired under similar conditions, and the
+independent brightness and colour-cast jitter applied to the pre and post images during training
+teaches the network the same invariance that histogram matching enforces explicitly. The answer to
+RQ2 on this benchmark is therefore negative: once a pretrained network sees enough augmented pairs,
+explicit pre-processing and hand-crafted change features add stability but no accuracy. Where
+explicit DIP proved indispensable is geometric alignment of the uncorrected Maxar scene
+(\cref{sec:realworld}), a step no amount of photometric augmentation replaces.
 
 \begin{table}[t]
 \centering
@@ -467,7 +477,9 @@ one pipeline. Classical features carry real signal---a Random Forest on them mat
 baseline---but a global threshold cannot separate damage from nuisance change. A Siamese U-Net on
 radiometrically aligned images reaches \DeepPixelFscore\,\% pixel F1 and \DeepTileAccuracy\,\% tile
 accuracy on KATE-CD. Feeding the DIP stack into the network stabilises training and raises recall but
-does not raise the mean F1 when 404 training pairs are available. The explainability analysis shows
+does not raise the mean F1, not even with a quarter of the training data; radiometric alignment is
+likewise absorbed by photometric augmentation, whereas geometric registration remains essential on real,
+uncorrected scenes. The explainability analysis shows
 that the network, without being told, relies on the same structural and colour-change cues that the
 Random Forest ranks highest. On a complete, unlabelled town the model separates destroyed from intact
 blocks with AUC \CemsDestroyedVsNoneAucMeanProb{} and almost no false alarms when compared with an

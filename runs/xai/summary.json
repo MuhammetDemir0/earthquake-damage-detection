@@ -1,0 +1,180 @@
+{
+  "split": "test",
+  "cam_levels_stride": [
+    8,
+    16,
+    32
+  ],
+  "deep": {
+    "cam_in_gt_mean": 0.20485973413298397,
+    "gt_share_mean": 0.03529367948833265,
+    "cam_gain_median": 4.793304336246929,
+    "rho_gt_mean": 0.2285363601661592
+  },
+  "hybrid": {
+    "cam_in_gt_mean": 0.1940854723261988,
+    "gt_share_mean": 0.03529367948833265,
+    "cam_gain_median": 4.838739535507407,
+    "rho_gt_mean": 0.23615323754337741
+  },
+  "occlusion": {
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "f1_no_tta": [
+      0.6132893107717706,
+      0.6019682511762896,
+      0.6311430495981126
+    ],
+    "f1_all_dip_removed": [
+      0.5463607370201558,
+      0.5945165597555269,
+      0.6091956712489032
+    ]
+  },
+  "channels": [
+    {
+      "channel": "absdiff",
+      "rho_cam_deep": 0.08980529335892738,
+      "rho_cam_hybrid": 0.11017740679649561,
+      "gxi_share_hybrid": 0.09906905301307377,
+      "occlusion_dF1": 0.0015915374495802197,
+      "occlusion_dF1_std": 0.0006033705437980941,
+      "rf_importance": 0.10658373514851041
+    },
+    {
+      "channel": "log_ratio",
+      "rho_cam_deep": 0.008921804896457565,
+      "rho_cam_hybrid": 0.013767673051551868,
+      "gxi_share_hybrid": 0.0870933921909646,
+      "occlusion_dF1": -0.00014003429919806631,
+      "occlusion_dF1_std": 0.0003542726263065548,
+      "rf_importance": 0.05343808271036926
+    },
+    {
+      "channel": "cva_lab",
+      "rho_cam_deep": 0.09953933601144704,
+      "rho_cam_hybrid": 0.12254800319107761,
+      "gxi_share_hybrid": 0.09342941916302631,
+      "occlusion_dF1": 0.0020343635582889355,
+      "occlusion_dF1_std": 0.0008082302334608664,
+      "rf_importance": 0.07912859498310942
+    },
+    {
+      "channel": "sobel_change",
+      "rho_cam_deep": -0.006308520400899419,
+      "rho_cam_hybrid": 0.007098224202326396,
+      "gxi_share_hybrid": 0.08233632843353246,
+      "occlusion_dF1": -2.4389231217799196e-05,
+      "occlusion_dF1_std": 0.0005875030763127966,
+      "rf_importance": 0.059111897708853174
+    },
+    {
+      "channel": "ssim_dissim",
+      "rho_cam_deep": 0.11080647468571635,
+      "rho_cam_hybrid": 0.14008532382357758,
+      "gxi_share_hybrid": 0.09759845682664921,
+      "occlusion_dF1": 0.0017036630406231934,
+      "occlusion_dF1_std": 0.002313123769745463,
+      "rf_importance": 0.10128163607061302
+    },
+    {
+      "channel": "edge_change",
+      "rho_cam_deep": 0.042390039087684496,
+      "rho_cam_hybrid": 0.05615204902786611,
+      "gxi_share_hybrid": 0.10513829714373539,
+      "occlusion_dF1": 0.00735908812280454,
+      "occlusion_dF1_std": 0.006754611100344238,
+      "rf_importance": 0.13234463326665438
+    },
+    {
+      "channel": "glcm_contrast_change",
+      "rho_cam_deep": -0.02683901866166562,
+      "rho_cam_hybrid": -0.010594077452393841,
+      "gxi_share_hybrid": 0.09527752675900333,
+      "occlusion_dF1": -0.0002500542642437746,
+      "occlusion_dF1_std": 0.001181081848397519,
+      "rf_importance": 0.05661258935594353
+    },
+    {
+      "channel": "glcm_homogeneity_change",
+      "rho_cam_deep": 0.004259418423162,
+      "rho_cam_hybrid": -0.013107333638665203,
+      "gxi_share_hybrid": 0.10848063367762063,
+      "occlusion_dF1": -0.0001297050056432806,
+      "occlusion_dF1_std": 0.0033876249528677085,
+      "rf_importance": 0.0527770732589885
+    },
+    {
+      "channel": "glcm_entropy_change",
+      "rho_cam_deep": -0.005972012505320472,
+      "rho_cam_hybrid": 0.0090389813289947,
+      "gxi_share_hybrid": 0.10245864171730845,
+      "occlusion_dF1": -0.001111212006777514,
+      "occlusion_dF1_std": 0.001583694384089027,
+      "rf_importance": 0.05204938864617126
+    },
+    {
+      "channel": "lbp_chi2",
+      "rho_cam_deep": 0.02766818343384816,
+      "rho_cam_hybrid": 0.02907306991542725,
+      "gxi_share_hybrid": 0.038407638472946065,
+      "occlusion_dF1": -0.00030194285978949836,
+      "occlusion_dF1_std": 0.0003293816473321113,
+      "rf_importance": 0.06506485214371821
+    },
+    {
+      "channel": "shadow",
+      "rho_cam_deep": 0.009904575713871615,
+      "rho_cam_hybrid": -0.005613044094459523,
+      "gxi_share_hybrid": 0.09071061603332821,
+      "occlusion_dF1": 0.001178350175217428,
+      "occlusion_dF1_std": 0.000994750746773793,
+      "rf_importance": 0.03739088143806675
+    }
+  ],
+  "ranking_agreement": {
+    "rho_cam_deep ~ rho_cam_hybrid": {
+      "rho": 0.8727272727272729,
+      "p": 0.00045461505140964023
+    },
+    "rho_cam_deep ~ gxi_share_hybrid": {
+      "rho": 0.09090909090909091,
+      "p": 0.7903727377532903
+    },
+    "rho_cam_deep ~ occlusion_dF1": {
+      "rho": 0.7000000000000001,
+      "p": 0.016470978836514428
+    },
+    "rho_cam_deep ~ rf_importance": {
+      "rho": 0.6454545454545455,
+      "p": 0.03196279932801746
+    },
+    "rho_cam_hybrid ~ gxi_share_hybrid": {
+      "rho": -0.03636363636363637,
+      "p": 0.9154683168905347
+    },
+    "rho_cam_hybrid ~ occlusion_dF1": {
+      "rho": 0.5636363636363637,
+      "p": 0.07095173447637551
+    },
+    "rho_cam_hybrid ~ rf_importance": {
+      "rho": 0.7636363636363637,
+      "p": 0.006233059747904754
+    },
+    "gxi_share_hybrid ~ occlusion_dF1": {
+      "rho": 0.24545454545454545,
+      "p": 0.4669223669820161
+    },
+    "gxi_share_hybrid ~ rf_importance": {
+      "rho": 0.11818181818181818,
+      "p": 0.7292847795197801
+    },
+    "occlusion_dF1 ~ rf_importance": {
+      "rho": 0.6454545454545455,
+      "p": 0.03196279932801746
+    }
+  }
+}

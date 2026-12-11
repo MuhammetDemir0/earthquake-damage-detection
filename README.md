@@ -41,9 +41,21 @@ Grad-CAM on the fused bi-temporal features (strides 8/16/32), its rank correlati
 channel, gradient x input and channel occlusion on the hybrid arm's DIP branch, and the agreement of
 these channel rankings with the Random-Forest importance.
 
+## Pretrained models
+Checkpoints (~100 MB each) are too large for git and are attached to the GitHub release `models-v1`.
+The demo models (deep and hybrid arm, seed 0) download into `runs/` with:
+```
+gh auth login                      # once; the repository is private
+python scripts/download_models.py  # or: python scripts/download_models.py deep
+```
+Metrics, per-image scores and configs of every run (all arms, all seeds, ablations) are tracked in
+`runs/`, so the report tables can be rebuilt without training: `python scripts/make_report_tables.py`.
+
 ## Interactive demo
 ```
-python app/gradio_app.py        # http://127.0.0.1:7860
+python -m quakecd.data.hf_download   # KATE-CD, once
+python scripts/download_models.py    # or train them yourself
+python app/gradio_app.py             # http://127.0.0.1:7860
 ```
 Three tabs: KATE-CD test pairs (deep vs hybrid, alignment on/off, TP/FP/FN map, scores, DIP feature maps),
 your own pre/post pair (any size, sliding-window inference with local co-registration), and the Islahiye

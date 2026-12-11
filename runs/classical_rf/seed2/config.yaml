@@ -1,0 +1,25 @@
+cache: default
+seeds:
+- 0
+- 1
+- 2
+eval:
+  tile: 128
+  tau: 0.0
+  gsd_m: 0.5
+postprocess:
+  open_r: 2
+  close_r: 4
+  min_area: 64
+otsu:
+  experiment: classical_otsu
+  channels:
+  - cva_lab
+  - ssim_dissim
+  - lbp_chi2
+  use_shadow: true
+rf:
+  experiment: classical_rf
+  n_estimators: 300
+  min_samples_leaf: 2
+  max_features: sqrt

@@ -1,0 +1,30 @@
+experiment: deep_noalign
+model:
+  encoder: resnet34
+  dip: false
+data:
+  align: false
+  cache: default
+train:
+  epochs: 60
+  batch_size: 8
+  crop: 256
+  lr: 0.0003
+  encoder_lr_mult: 0.3
+  weight_decay: 0.0001
+  warmup_epochs: 2
+  dice_weight: 1.0
+  pos_weight: 2.0
+  jitter: 0.2
+  fraction: 1.0
+  workers: 4
+  val_every: 2
+  tta: true
+eval:
+  tile: 128
+  tau: 0.01
+  gsd_m: 0.5
+postprocess:
+  open_r: 2
+  close_r: 4
+  min_area: 64

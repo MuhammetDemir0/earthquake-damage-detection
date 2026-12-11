@@ -6,8 +6,9 @@ __pycache__/
 .idea/
 data/*
 !data/README.md
-runs/*
-!runs/.gitkeep
+# runs/: keep small results (metrics, csv, configs) in git; weights come from the release
+runs/**/*.npz
+runs/logs/
 *.pth
 *.ckpt
 report/*.aux
@@ -18,3 +19,4 @@ report/*.blg
 *.egg-info/
 report/*.blg
 report/*.out
+dist/

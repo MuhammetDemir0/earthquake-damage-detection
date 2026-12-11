@@ -28,9 +28,10 @@ ARMS = ("deep", "hybrid")
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("arms", nargs="*", choices=ARMS, default=list(ARMS))
+    ap.add_argument("arms", nargs="*", choices=ARMS, help="arms to download (default: both)")
     ap.add_argument("--force", action="store_true", help="download even if the checkpoint already exists")
     args = ap.parse_args()
+    args.arms = args.arms or list(ARMS)
 
     if shutil.which("gh") is None:
         sys.exit("GitHub CLI (gh) not found: install it from https://cli.github.com and run `gh auth login`.")

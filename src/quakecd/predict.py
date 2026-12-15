@@ -24,6 +24,7 @@ from quakecd.dip.align import radiometric_align
 from quakecd.dip.cache_features import load_stats
 from quakecd.dip.classical import postprocess
 from quakecd.dip.features import CHANNELS
+from quakecd.device import default_device, use_amp
 from quakecd.models.siamese_unet import SiameseUNet
 from quakecd.paths import ROOT
 
@@ -53,7 +54,7 @@ def load_run(run_dir: str | Path, device: str | None = None) -> LoadedRun:
     run_dir = Path(run_dir)
     if not run_dir.is_absolute():
         run_dir = ROOT / run_dir
-    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    device = device or default_device()
     cfg = yaml.safe_load(open(run_dir / "config.yaml"))
     use_dip = bool(cfg["model"]["dip"])
     net = SiameseUNet(cfg["model"]["encoder"], weights=None, dip_channels=len(CHANNELS) if use_dip else 0)
@@ -103,14 +104,14 @@ def forward_tta(run: LoadedRun, pre: torch.Tensor, post: torch.Tensor, dip: torc
                 tta: bool = True) -> np.ndarray:
     pre, post = pre.to(run.device), post.to(run.device)
     dip = dip.to(run.device) if dip is not None else None
-    amp = run.device == "cuda"
+    amp = use_amp(run.device)
     ops = [(k, f) for k in range(4) for f in (False, True)] if tta else [(0, False)]
     p = 0
     for k, flip in ops:
         xs = [torch.rot90(t, k, (2, 3)) if t is not None else None for t in (pre, post, dip)]
         if flip:
             xs = [torch.flip(t, (3,)) if t is not None else None for t in xs]
-        with torch.autocast("cuda", dtype=torch.float16, enabled=amp):
+        with torch.autocast(run.device, dtype=torch.float16, enabled=amp):
             y = torch.sigmoid(run.net(*xs).float())
         y = torch.flip(y, (3,)) if flip else y
         p = p + torch.rot90(y, -k, (2, 3))

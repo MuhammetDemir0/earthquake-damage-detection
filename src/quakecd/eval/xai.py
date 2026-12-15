@@ -32,6 +32,7 @@ from scipy.stats import rankdata, spearmanr
 from quakecd.data.dataset import KateCD
 from quakecd.dip.cache_features import load_cached
 from quakecd.dip.features import CHANNELS
+from quakecd.device import use_amp
 from quakecd.eval.metrics import confusion, scores_from_confusion
 from quakecd.paths import RUNS
 from quakecd.predict import LoadedRun, load_run
@@ -138,7 +139,7 @@ def occlusion(exp: str = "hybrid", split: str = "test", seed: int = 0) -> dict:
         for it in items:
             dip = it["dip"][None].clone()
             dip[:, chans] = 0.0
-            with torch.autocast("cuda", dtype=torch.float16, enabled=run.device == "cuda"):
+            with torch.autocast(run.device, dtype=torch.float16, enabled=use_amp(run.device)):
                 logit = run.net(it["pre"][None].to(run.device), it["post"][None].to(run.device), dip.to(run.device))
             prob = torch.sigmoid(logit.float())[0, 0].cpu().numpy()
             cm += np.array(confusion(run.binarise(prob), it["mask"][0].numpy().astype(bool)))

@@ -17,6 +17,7 @@ from torch.utils.data import Dataset
 from quakecd.data.io import indices, load_pair
 from quakecd.dip.align import radiometric_align
 from quakecd.dip.cache_features import load_cached, load_stats
+from quakecd.paths import RAW
 
 MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 STD = np.array([0.229, 0.224, 0.225], np.float32)
@@ -43,11 +44,14 @@ def jitter(img: np.ndarray, rng: np.random.Generator, strength: float) -> np.nda
 class KateCD(Dataset):
     def __init__(self, split: str, *, train: bool, crop: int | None = 256, align: bool = True,
                  dip: bool = False, cache: str = "default", jitter_strength: float = 0.2,
-                 fraction: float = 1.0, seed: int = 0):
+                 fraction: float = 1.0, seed: int = 0, root=None):
         self.split, self.train, self.crop = split, train, crop
         self.align, self.use_dip, self.cache = align, dip, cache
         self.jitter_strength = jitter_strength
-        ids = indices(split)
+        self.root = RAW if root is None else root   # another folder with the data/raw layout, e.g. data/medbfs
+        if dip and self.root != RAW:
+            raise ValueError("cached DIP features exist only for KATE-CD; use the deep arm for other data")
+        ids = indices(split, self.root)
         if fraction < 1.0:   # RQ2 data-efficiency study: a fixed random subset of the training pairs
             ids = sorted(np.random.default_rng(seed).choice(ids, int(round(fraction * len(ids))), replace=False))
         self.ids = list(ids)
@@ -62,7 +66,7 @@ class KateCD(Dataset):
 
     def __getitem__(self, i: int) -> dict:
         idx = self.ids[i]
-        p = load_pair(self.split, idx)
+        p = load_pair(self.split, idx, self.root)
         pre, post, mask = p.pre, p.post, p.mask
         if self.train and self.jitter_strength:
             pre, post = jitter(pre, self.rng, self.jitter_strength), jitter(post, self.rng, self.jitter_strength)

@@ -1,0 +1,37 @@
+# Stage 1 of "other earthquakes -> KATE-CD": pre-train the deep arm on MEDBFS (Morocco 2023, Yushu 2010, Herat 2023),
+# checkpoint chosen on KATE-CD val, KATE-CD test reported as zero-shot transfer.
+#   python -m quakecd.data.medbfs --zips <folder with the zips> Morocco China Afuhanistan
+#   python -m quakecd.train --config configs/deep_medbfs.yaml --seed 0
+# Stage 2 (fine-tune on KATE-CD, same settings as the deep arm):
+#   python -m quakecd.train --config configs/deep.yaml --seed 0 --init runs/deep_medbfs/seed0/best.pth --set experiment=deep_medbfs_ft
+experiment: deep_medbfs
+model:
+  encoder: resnet34
+  dip: false
+data:
+  align: true           # DIP step 1 on the inputs (ablation: false)
+  train_root: medbfs    # train on data/medbfs (KATE-CD layout); val and test stay KATE-CD
+  cache: default        # DIP feature cache (used only when model.dip is true)
+train:
+  epochs: 20            # MEDBFS has ~6x the KATE-CD training pairs: 20 epochs ~ 6,000 steps
+  batch_size: 8
+  crop: 256
+  lr: 3.0e-4
+  encoder_lr_mult: 0.3
+  weight_decay: 1.0e-4
+  warmup_epochs: 2
+  dice_weight: 1.0
+  pos_weight: 2.0
+  jitter: 0.2
+  fraction: 1.0         # share of training pairs (RQ2 data-efficiency)
+  workers: 4
+  val_every: 2
+  tta: true
+eval:
+  tile: 128
+  tau: 0.01
+  gsd_m: 0.5
+postprocess:
+  open_r: 2
+  close_r: 4
+  min_area: 64

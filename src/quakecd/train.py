@@ -27,6 +27,8 @@ from quakecd.eval.metrics import Evaluator, scores_from_confusion
 from quakecd.eval.runs import run_dir, save_config, save_eval, summary_line
 from quakecd.models.siamese_unet import SiameseUNet
 from quakecd.dip.features import CHANNELS
+from quakecd.device import default_device, use_amp
+from quakecd.paths import DATA
 
 
 def seed_everything(seed: int) -> None:
@@ -60,7 +62,7 @@ def predict_probs(model, loader, device, use_dip: bool, tta: bool) -> dict[int, 
     out = {}
     for b in loader:
         if not tta:
-            with torch.autocast("cuda", dtype=torch.float16):
+            with torch.autocast(device, dtype=torch.float16, enabled=use_amp(device)):
                 p = torch.sigmoid(_forward(model, b, device, use_dip).float())
         else:
             p = 0
@@ -71,7 +73,7 @@ def predict_probs(model, loader, device, use_dip: bool, tta: bool) -> dict[int, 
                         if key in b:
                             x = torch.rot90(b[key], k, (2, 3))
                             tb[key] = torch.flip(x, (3,)) if flip else x
-                    with torch.autocast("cuda", dtype=torch.float16):
+                    with torch.autocast(device, dtype=torch.float16, enabled=use_amp(device)):
                         y = torch.sigmoid(_forward(model, tb, device, use_dip).float())
                     y = torch.flip(y, (3,)) if flip else y
                     p = p + torch.rot90(y, -k, (2, 3))
@@ -119,21 +121,27 @@ def main() -> None:
     ap.add_argument("--config", required=True)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--set", nargs="*", default=[], help="override config values, e.g. train.epochs=5")
+    ap.add_argument("--init", default=None,
+                    help="start from these weights (a best.pth) instead of the ImageNet encoder, i.e. fine-tune")
+    ap.add_argument("--device", default=None, help="cuda, mps or cpu (default: the best one available)")
     a = ap.parse_args()
     cfg = apply_overrides(yaml.safe_load(open(a.config)), a.set)
     seed_everything(a.seed)
-    device = "cuda"
+    device = a.device or default_device()
+    amp = use_amp(device)
     m, t, d = cfg["model"], cfg["train"], cfg["data"]
     use_dip = bool(m["dip"])
 
     common = dict(align=d["align"], dip=use_dip, cache=d["cache"])
+    # data.train_root: train on another dataset in the data/raw layout (e.g. medbfs); val/test stay KATE-CD
+    train_root = DATA / d["train_root"] if d.get("train_root") else None
     train_ds = KateCD("train", train=True, crop=t["crop"], jitter_strength=t["jitter"],
-                      fraction=t.get("fraction", 1.0), seed=a.seed, **common)
+                      fraction=t.get("fraction", 1.0), seed=a.seed, root=train_root, **common)
     val_ds = KateCD("val", train=False, crop=None, **common)
     test_ds = KateCD("test", train=False, crop=None, **common)
     g = torch.Generator().manual_seed(a.seed)
     train_dl = DataLoader(train_ds, t["batch_size"], shuffle=True, num_workers=t["workers"], drop_last=True,
-                          worker_init_fn=worker_init, generator=g, pin_memory=True,
+                          worker_init_fn=worker_init, generator=g, pin_memory=device == "cuda",
                           persistent_workers=t["workers"] > 0)
     val_dl = DataLoader(val_ds, 4, num_workers=t["workers"])
     test_dl = DataLoader(test_ds, 4, num_workers=t["workers"])
@@ -141,6 +149,8 @@ def main() -> None:
     test_masks = {i: test_ds.__getitem__(k)["mask"][0].numpy() for k, i in enumerate(test_ds.ids)}
 
     model = SiameseUNet(m["encoder"], "imagenet", dip_channels=len(CHANNELS) if use_dip else 0).to(device)
+    if a.init:
+        model.load_state_dict(torch.load(a.init, map_location=device, weights_only=True))
     enc = list(model.encoder.parameters())
     enc_ids = {id(p) for p in enc}
     rest = [p for p in model.parameters() if id(p) not in enc_ids]
@@ -156,10 +166,11 @@ def main() -> None:
     warm = len(train_dl) * t["warmup_epochs"]
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, steps - warm))))
-    scaler = torch.amp.GradScaler()
+    scaler = torch.amp.GradScaler(device, enabled=amp)
 
     exp = cfg["experiment"]
     out = run_dir(exp, a.seed)
+    cfg["run"] = {"device": device, "init": a.init}
     save_config(out, cfg)
     best, best_state, log = -1.0, None, []
     t0 = time.time()
@@ -167,7 +178,7 @@ def main() -> None:
         model.train()
         tot = 0.0
         for b in train_dl:
-            with torch.autocast("cuda", dtype=torch.float16):
+            with torch.autocast(device, dtype=torch.float16, enabled=amp):
                 logits = _forward(model, b, device, use_dip)
             loss = dice_bce(logits.float(), b["mask"].to(device), t["dice_weight"], t["pos_weight"])
             opt.zero_grad(set_to_none=True)

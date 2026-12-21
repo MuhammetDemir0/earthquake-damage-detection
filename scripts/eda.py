@@ -44,7 +44,7 @@ def overlay(img: np.ndarray, mask: np.ndarray, color=(255, 40, 40), alpha=0.45) 
 
 def fig_samples(m: pd.DataFrame, n: int = 6) -> None:
     test = m[(m.split == "train") & (m.damaged_frac > 0.02)].sample(n, random_state=0)
-    fig, ax = plt.subplots(n, 3, figsize=(9, 3 * n))
+    fig, ax = plt.subplots(n, 3, figsize=(3.4, 1.18 * n))   # printed size, inches
     for i, r in enumerate(test.itertuples()):
         p = load_pair(r.split, r.idx)
         for j, (im, title) in enumerate(((p.pre, "pre-event"), (p.post, "post-event"),
@@ -52,10 +52,10 @@ def fig_samples(m: pd.DataFrame, n: int = 6) -> None:
             ax[i, j].imshow(im)
             ax[i, j].set_axis_off()
             if i == 0:
-                ax[i, j].set_title(title)
-        ax[i, 0].text(4, 20, p.key, color="w", fontsize=8, backgroundcolor="k")
-    fig.tight_layout()
-    fig.savefig(FIGURES / "eda_samples.png", dpi=110)
+                ax[i, j].set_title(title, fontsize=7, pad=2)
+        ax[i, 0].text(8, 50, p.key, color="w", fontsize=5.5, backgroundcolor="k")
+    fig.tight_layout(pad=0.2, h_pad=0.3, w_pad=0.2)
+    fig.savefig(FIGURES / "eda_samples.png", dpi=300)
     plt.close(fig)
 
 
@@ -70,18 +70,18 @@ def fig_dip_steps(split: str, idx: int) -> None:
         panels.append((f[features.CHANNELS.index(name)], name))
     cols = 4
     rows = int(np.ceil(len(panels) / cols))
-    fig, ax = plt.subplots(rows, cols, figsize=(3.2 * cols, 3.2 * rows))
+    fig, ax = plt.subplots(rows, cols, figsize=(5.4, 5.4 / cols * rows * 1.1))
     for a, (im, title) in zip(ax.ravel(), panels):
         if im.ndim == 2:
             lo, hi = np.percentile(im, (1, 99))
             a.imshow(im, cmap="RdBu_r" if lo < 0 < hi else "magma", vmin=lo, vmax=hi)
         else:
             a.imshow(im)
-        a.set_title(title, fontsize=9)
+        a.set_title(title, fontsize=7, pad=2)
     for a in ax.ravel():
         a.set_axis_off()
-    fig.tight_layout()
-    fig.savefig(FIGURES / "dip_steps.png", dpi=110)
+    fig.tight_layout(pad=0.3, h_pad=0.4, w_pad=0.2)
+    fig.savefig(FIGURES / "dip_steps.png", dpi=300)
     plt.close(fig)
 
 

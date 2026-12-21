@@ -32,6 +32,11 @@ EXPERIMENTS = {
     # RQ2: radiometric alignment ablation (inputs and DIP features computed without step 1)
     "deep_noalign": ("configs/deep.yaml", ["data.align=false"]),
     "hybrid_noalign": ("configs/hybrid.yaml", ["data.align=false", "data.cache=no_align"]),
+    # best deep setting found on val (PR #2, Apple M2): whole 512 px tiles, no radiometric alignment.
+    # Both arms on the same GPU, so the deep/hybrid comparison at this setting is not confounded by hardware.
+    "hybrid_512_noalign": ("configs/hybrid.yaml", ["train.crop=512", "train.batch_size=4", "data.align=false",
+                                                   "data.cache=no_align"]),
+    "deep_512_noalign": ("configs/deep.yaml", ["train.crop=512", "train.batch_size=4", "data.align=false"]),
 }
 
 
@@ -43,7 +48,7 @@ def main() -> None:
     a = ap.parse_args()
     names = a.only or list(EXPERIMENTS)
     jobs = [(n, s) for s in a.seeds for n in names[:2]] + [(n, s) for n in names[2:] for s in a.seeds] \
-        if not a.only else [(n, s) for n in names for s in a.seeds]
+        if not a.only else [(n, s) for s in a.seeds for n in names]   # seed-major: every arm gets seed 0 first
     (RUNS / "logs").mkdir(parents=True, exist_ok=True)
     for name, seed in jobs:
         if (RUNS / name / f"seed{seed}" / "metrics_test.json").exists():

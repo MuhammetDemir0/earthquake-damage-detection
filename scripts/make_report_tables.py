@@ -20,19 +20,74 @@ from quakecd.paths import ROOT, RUNS
 TAB = ROOT / "report" / "tables"
 REAL = ROOT / "data" / "realworld" / "islahiye" / "deep"
 
-ARMS = [("classical_otsu", "Classical: Otsu + morphology"), ("classical_rf", "Classical: SLIC + Random Forest"),
-        ("deep", "Deep: Siamese U-Net (RGB)"), ("hybrid", "Hybrid: U-Net + DIP branch")]
+ARMS = [("classical_otsu", "Otsu + morphology"), ("classical_rf", "SLIC + Random Forest"),
+        ("deep", "Deep: Siamese U-Net"), ("hybrid", "Hybrid: U-Net + DIP"),
+        ("deep_512_noalign", "Deep, 512\\,px, no align."),
+        ("hybrid_512_noalign", "Hybrid, 512\\,px, no align.")]
+TUNED = {"deep_512_noalign", "hybrid_512_noalign"}   # setting selected on val after the main study (PR #2)
+# Reproduction and further experiments of the deep arm: (experiment, description)
+EXTRA = [("deep", "Default (256\\,px crops, aligned)"), ("deep_mac", "Default, other hardware"),
+         ("deep_noalign", "No radiometric alignment"), ("deep_crop512", "Whole 512\\,px tiles"),
+         ("deep_crop512_noalign", "Whole 512\\,px tiles, no alignment"),
+         ("deep_512_noalign", "Whole 512\\,px tiles, no alignment"), ("deep_r50", "ResNet-50 encoder"),
+         ("deep_medbfs", "Trained on MEDBFS only (zero-shot)"),
+         ("deep_medbfs_ft", "MEDBFS pre-training, KATE-CD fine-tuning")]
 METRICS = [("pixel", "f1"), ("pixel", "iou"), ("pixel", "precision"), ("pixel", "recall"), ("pixel", "oa"),
            ("tile", "accuracy"), ("tile", "f1"), ("object", "detection_rate")]
 
 
+def seed_dirs(exp: str) -> list:
+    return sorted(d for d in (RUNS / exp).glob("seed*") if (d / "metrics_test.json").exists())
+
+
+def metrics_file(d, split: str):
+    """Learned arms store metrics before and after the shared morphological post-processing; the report
+    uses the post-processed ones (`*_post`), as the classical arms (whose own metrics already include it)."""
+    post = d / f"metrics_{split}_post.json"
+    return post if post.exists() else d / f"metrics_{split}.json"
+
+
 def load(exp: str, split: str = "test") -> list[dict]:
-    return [json.loads(f.read_text()) for f in sorted((RUNS / exp).glob(f"seed*/metrics_{split}.json"))]
+    return [json.loads(metrics_file(d, split).read_text()) for d in seed_dirs(exp)]
+
+
+def per_image(exp: str, split: str = "test") -> dict[str, pd.DataFrame]:
+    out = {}
+    for d in seed_dirs(exp):
+        f = d / f"per_image_{split}_post.csv"
+        f = f if f.exists() else d / f"per_image_{split}.csv"
+        out[d.name] = pd.read_csv(f, dtype={"key": str}).set_index("key")
+    return out
+
+
+def paired_gap(exp_a: str, exp_b: str, split: str = "test", n_boot: int = 10000, seed: int = 0):
+    """F1(b) - F1(a) in points with a paired bootstrap 95 % CI over test images.
+
+    Seeds present in both experiments are pooled: per image, true/false positives and false negatives are
+    summed over seeds, and the micro F1 of each arm is computed from the resampled images. Resampling the
+    same images for both arms keeps the pairing, so image difficulty cancels out."""
+    a, b = per_image(exp_a, split), per_image(exp_b, split)
+    seeds = sorted(set(a) & set(b))
+    if not seeds:
+        return None
+    keys = a[seeds[0]].index
+    def counts(runs):
+        return sum(runs[s].loc[keys, ["tp", "fp", "fn"]].to_numpy(float) for s in seeds)
+    ca, cb = counts(a), counts(b)
+    f1 = lambda c: 2 * c[..., 0] / np.maximum(2 * c[..., 0] + c[..., 1] + c[..., 2], 1)
+    idx = np.random.default_rng(seed).integers(0, len(keys), (n_boot, len(keys)))
+    diff = 100 * (f1(cb[idx].sum(1)) - f1(ca[idx].sum(1)))
+    point = 100 * (f1(cb.sum(0)) - f1(ca.sum(0)))
+    lo, hi = np.percentile(diff, [2.5, 97.5])
+    return {"gap": float(point), "lo": float(lo), "hi": float(hi), "seeds": len(seeds),
+            "p_b_better": float((diff > 0).mean())}
 
 
 def stat(reps: list[dict], a: str, b: str) -> tuple[float, float, int]:
     v = np.array([r[a][b] for r in reps], float) * 100
-    return (float(v.mean()), float(v.std()), len(v)) if len(v) else (np.nan, np.nan, 0)
+    if not len(v):
+        return np.nan, np.nan, 0
+    return float(v.mean()), float(v.std(ddof=1)) if len(v) > 1 else 0.0, len(v)   # sample std over seeds
 
 
 def cell(m: float, s: float, n: int, bold: bool = False) -> str:
@@ -43,11 +98,15 @@ def cell(m: float, s: float, n: int, bold: bool = False) -> str:
 
 
 DIGIT_WORDS = {"f1": "fscore", "_f25": "quarter", "_f50": "half", "_noalign": "noalign"}
+SUB_WORDS = {"512": "tile", "r50": "resfifty"}   # digits inside experiment names
 
 
 def macro_name(*parts: str) -> str:
     """LaTeX macro names cannot contain digits: f1 -> Fscore, _f25 -> Quarter, _f50 -> Half."""
-    words = re.split(r"[^A-Za-z]+", " ".join(DIGIT_WORDS.get(p.lower(), p) for p in parts))
+    parts = [DIGIT_WORDS.get(p.lower(), p) for p in parts]
+    for k, v in SUB_WORDS.items():
+        parts = [p.replace(k, v) for p in parts]
+    words = re.split(r"[^A-Za-z]+", " ".join(parts))
     return "".join(w.capitalize() for w in words if w)
 
 
@@ -70,6 +129,8 @@ def main() -> None:
             macros[macro_name(exp, a, b)] = f"{m:.1f}" if n else "--"
             macros[macro_name(exp, a, b, "std")] = f"{s:.1f}" if n else "--"
         macros[macro_name(exp, "seeds")] = str(len(reps))
+        if exp in TUNED and not any(r == r"\midrule" for r in rows):
+            rows.append(r"\midrule")
         rows.append(f"{label} & {len(reps)} & " + " & ".join(cells) + r" \\")
     (TAB / "results_main.tex").write_text("\n".join([
         r"\begin{tabular}{lc cccc c cc c}", r"\toprule",
@@ -115,6 +176,43 @@ def main() -> None:
         r" & \multicolumn{2}{c}{Deep (RGB)} & \multicolumn{2}{c}{Hybrid (+DIP)} & $\Delta$F1 \\",
         r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}",
         r"Setting & F1 & IoU & F1 & IoU & hyb.$-$deep \\", r"\midrule",
+        *rows, r"\bottomrule", r"\end{tabular}", ""]), encoding="utf-8")
+
+    # ---- Paired comparisons (hybrid - deep), bootstrap CI over test images ----
+    for suf in ("", "_f50", "_f25", "_noalign", "_512_noalign"):
+        g = paired_gap("deep" + suf, "hybrid" + suf)
+        key = suf or "full"
+        if g:
+            macros[macro_name("gapci", key)] = f"[{g['lo']:+.1f}, {g['hi']:+.1f}]"
+            macros[macro_name("gappaired", key)] = f"{g['gap']:+.1f}"
+            macros[macro_name("gapprob", key)] = f"{g['p_b_better']:.2f}"
+        else:
+            macros[macro_name("gapci", key)] = macros[macro_name("gappaired", key)] = "--"
+            macros[macro_name("gapprob", key)] = "--"
+    g = paired_gap("deep", "deep_512_noalign")
+    macros["TileGainCi"] = f"[{g['lo']:+.1f}, {g['hi']:+.1f}]" if g else "--"
+    macros["TileGain"] = f"{g['gap']:+.1f}" if g else "--"
+
+    # ---- Table: reproduction and further experiments of the deep arm ----
+    rows = []
+    for exp, label in EXTRA:
+        reps_v, reps_t = load(exp, "val"), load(exp)
+        if not reps_t:
+            rows.append(f"{label} & -- & -- & -- & -- \\\\")
+            for k in ("val", "test"):
+                macros[macro_name("extra", exp, k)] = macros[macro_name("extra", exp, k, "std")] = "--"
+            continue
+        import yaml
+        dev = yaml.safe_load((seed_dirs(exp)[0] / "config.yaml").read_text()).get("run", {}).get("device", "cuda")
+        hw = "Apple M2" if dev == "mps" else "RTX 4050"
+        v, t = stat(reps_v, "pixel", "f1"), stat(reps_t, "pixel", "f1")
+        rows.append(f"{label} & {hw} & {t[2]} & {cell(*v)} & {cell(*t)} \\\\")
+        for k, val in (("val", v), ("test", t)):
+            macros[macro_name("extra", exp, k)] = f"{val[0]:.1f}"
+            macros[macro_name("extra", exp, k, "std")] = f"{val[1]:.1f}"
+        macros[macro_name("extra", exp, "seeds")] = str(t[2])
+    (TAB / "extra.tex").write_text("\n".join([
+        r"\begin{tabular}{llccc}", r"\toprule", r"Deep arm & GPU & Seeds & Val F1 & Test F1 \\", r"\midrule",
         *rows, r"\bottomrule", r"\end{tabular}", ""]), encoding="utf-8")
 
     # ---- Real-world validation (Islahiye vs Copernicus EMS) ----

@@ -93,7 +93,7 @@ def fig_zooms(scene, exp, n=4, pad=60):
                             list(b[b.damage_gra == "Destroyed"].sort_values("pred_frac").head(1).itertuples(index=False)),
                             columns=b.columns, crs=b.crs)
     inv = ~tr
-    fig, ax = plt.subplots(len(pick), 3, figsize=(10, 3.4 * len(pick)))
+    fig, ax = plt.subplots(len(pick), 3, figsize=(4.6, 1.62 * len(pick)))   # printed size, inches
     for r, row in enumerate(pick.itertuples()):
         x0, y0, x1, y1 = row.geometry.bounds
         c0, r0 = [int(v) for v in inv * (x0, y1)]
@@ -111,30 +111,30 @@ def fig_zooms(scene, exp, n=4, pad=60):
             ax[r, c].imshow(im)
             ax[r, c].plot(px[:, 0], px[:, 1], color="#f2c94c", lw=1.2)
             ax[r, c].set_axis_off()
-            ax[r, c].set_title(t, fontsize=9)
-    fig.suptitle("CEMS 'Destroyed' blocks (yellow outline): best detected and the most missed", fontsize=10)
-    fig.tight_layout()
-    fig.savefig(FIGURES / f"realworld_{scene}_zooms.png", dpi=110)
+            ax[r, c].set_title(t, fontsize=6.5, pad=2)
+    fig.tight_layout(pad=0.3, h_pad=0.4, w_pad=0.2)
+    fig.savefig(FIGURES / f"realworld_{scene}_zooms.png", dpi=300)
     plt.close(fig)
 
 
 def fig_grades(scene, exp):
     b = gpd.read_file(REALWORLD / scene / exp / "blocks_validated.gpkg")
     rep = json.loads((REALWORLD / scene / exp / "validation_cems.json").read_text())
-    fig, ax = plt.subplots(figsize=(6.5, 4))
+    fig, ax = plt.subplots(figsize=(4.6, 2.8))
     data = [b.loc[b.damage_gra == g, "pred_frac"] * 100 for g in GRADES]
     bp = ax.boxplot(data, tick_labels=[f"{g}\n(n={len(d)})" for g, d in zip(GRADES, data)], patch_artist=True,
                     showfliers=True, flierprops=dict(markersize=3))
     for patch, g in zip(bp["boxes"], GRADES):
         patch.set_facecolor(GRADE_COLORS[g])
     ax.axhline(10, color="k", ls="--", lw=0.8)
-    ax.text(4.45, 11, "rule: 10 %", fontsize=8, ha="right")
+    ax.text(4.45, 11, "rule: 10 %", fontsize=7, ha="right")
+    ax.tick_params(labelsize=7)
     d = rep["destroyed_vs_none"]
     ax.set_title(f"Share of block predicted damaged · Destroyed vs none: AUC {d['auc_mean_prob']:.2f}, "
-                 f"P {d['precision']:.2f}, R {d['recall']:.2f}", fontsize=9)
-    ax.set_ylabel("predicted damaged area (%)")
-    fig.tight_layout()
-    fig.savefig(FIGURES / f"realworld_{scene}_grades.png", dpi=130)
+                 f"P {d['precision']:.2f}, R {d['recall']:.2f}", fontsize=7.5)
+    ax.set_ylabel("predicted damaged area (%)", fontsize=7.5)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(FIGURES / f"realworld_{scene}_grades.png", dpi=300)
     plt.close(fig)
 
 

@@ -38,13 +38,17 @@ def _f1(pred, gt):
     return 2 * tp / d if d else 1.0
 
 
+LABELS = {"classical_otsu": "Otsu", "classical_rf": "RF", "deep": "Deep", "hybrid": "Hybrid"}
+
+
 def prediction_gallery(experiments: list[str], n: int, seed: int, out_name: str) -> None:
     preds = {e: np.load(RUNS / e / f"seed{seed}" / "preds_test.npz") for e in experiments}
     m = manifest()
     test = m[m.split == "test"].sort_values("damaged_frac")
     pick = test.iloc[np.linspace(len(test) * 0.3, len(test) - 1, n).astype(int)].idx.tolist()
     cols = 3 + len(experiments)
-    fig, ax = plt.subplots(n, cols, figsize=(2.6 * cols, 2.6 * n))
+    w = 6.5                                   # printed width in inches (report text width)
+    fig, ax = plt.subplots(n, cols, figsize=(w, w / cols * n * 1.12))
     for r, idx in enumerate(pick):
         p = load_pair("test", idx)
         key = f"{idx:04d}"
@@ -52,15 +56,14 @@ def prediction_gallery(experiments: list[str], n: int, seed: int, out_name: str)
                   (error_overlay(p.post, p.mask, p.mask), "label")]
         for e in experiments:
             pr = preds[e][key]
-            panels.append((error_overlay(p.post, pr, p.mask), f"{e}\nF1 {_f1(pr, p.mask):.2f}"))
+            panels.append((error_overlay(p.post, pr, p.mask), f"{LABELS.get(e, e)} · F1 {_f1(pr, p.mask):.2f}"))
         for c, (im, title) in enumerate(panels):
             ax[r, c].imshow(im)
             ax[r, c].set_axis_off()
-            ax[r, c].set_title(title if r == 0 or c >= 3 else "", fontsize=8)
-        ax[r, 0].text(4, 30, f"test/{key}", color="w", fontsize=7, backgroundcolor="k")
-    fig.suptitle("green: correct damage · red: false alarm · blue: missed damage", fontsize=10)
-    fig.tight_layout()
-    fig.savefig(FIGURES / out_name, dpi=120)
+            ax[r, c].set_title(title if r == 0 or c >= 3 else "", fontsize=6.5, pad=2)
+        ax[r, 0].text(8, 60, f"test/{key}", color="w", fontsize=6, backgroundcolor="k")
+    fig.tight_layout(pad=0.3, h_pad=0.4, w_pad=0.2)
+    fig.savefig(FIGURES / out_name, dpi=300)
     plt.close(fig)
 
 

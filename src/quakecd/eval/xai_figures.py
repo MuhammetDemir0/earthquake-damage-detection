@@ -30,7 +30,7 @@ def gallery(ids):
     maps = {e: np.load(OUT / f"{e}_maps.npz") for e in ("deep", "hybrid")}
     deep = pd.read_csv(OUT / "deep_per_image.csv").set_index("idx")
     ids = [i for i in ids if f"{i:04d}_cam" in maps["deep"]]
-    fig, ax = plt.subplots(len(ids), 5, figsize=(15, 3.1 * len(ids)))
+    fig, ax = plt.subplots(len(ids), 5, figsize=(6.5, 1.42 * len(ids)))   # printed size, inches
     ax = np.atleast_2d(ax)
     for r, i in enumerate(ids):
         p = load_pair("test", i)
@@ -38,52 +38,51 @@ def gallery(ids):
         best = max(CHANNELS, key=lambda c: deep.loc[i, f"rho_{c}"])
         f = feat[CHANNELS.index(best)].astype(np.float32)
         lo, hi = np.percentile(f, (1, 99))
-        panels = [(p.post, "post-event + label (cyan)"),
+        panels = [(p.post, "post + label"),
                   (_overlay(p.post, maps["deep"][f"{i:04d}_prob"].astype(np.float32), cmap="inferno"),
-                   "deep: damage probability"),
+                   "deep: probability"),
                   (_overlay(p.post, maps["deep"][f"{i:04d}_cam"].astype(np.float32)),
-                   f"deep Grad-CAM (in-label {deep.loc[i, 'cam_in_gt']:.0%})"),
+                   f"deep Grad-CAM ({deep.loc[i, 'cam_in_gt']:.0%} in label)"),
                   (_overlay(p.post, maps["hybrid"][f"{i:04d}_cam"].astype(np.float32)), "hybrid Grad-CAM"),
                   ((matplotlib.colormaps["magma"](np.clip((f - lo) / (hi - lo + 1e-9), 0, 1))[..., :3] * 255).astype(np.uint8),
-                   f"DIP '{best}' (rho={deep.loc[i, f'rho_{best}']:.2f})")]
+                   f"{best} (rho {deep.loc[i, f'rho_{best}']:.2f})")]
         for c, (im, t) in enumerate(panels):
             ax[r, c].imshow(im)
             _contour(ax[r, c], p.mask)
             ax[r, c].set_axis_off()
-            ax[r, c].set_title(f"test/{i:04d} · {t}" if c == 0 else t, fontsize=8.5)
-    fig.tight_layout()
-    fig.savefig(FIGURES / "xai_gallery.png", dpi=105)
+            ax[r, c].set_title(f"test/{i:04d} · {t}" if c == 0 else t, fontsize=6.5, pad=2)
+    fig.tight_layout(pad=0.3, h_pad=0.4, w_pad=0.2)
+    fig.savefig(FIGURES / "xai_gallery.png", dpi=300)
     plt.close(fig)
 
 
 def channel_panel():
     rep = json.loads((OUT / "summary.json").read_text())
     t = pd.DataFrame(rep["channels"]).set_index("channel").sort_values("rf_importance")
-    panels = [("rf_importance", "Random Forest\nimpurity importance", None),
-              ("rho_cam_deep", "Deep arm: Spearman rho\nGrad-CAM vs DIP channel", None),
-              ("gxi_share_hybrid", "Hybrid arm: share of\n|gradient x input|", None),
-              ("occlusion_dF1", "Hybrid arm: F1 drop when\nchannel is occluded", "occlusion_dF1_std")]
+    panels = [("rf_importance", "Random Forest\nimportance", None),
+              ("rho_cam_deep", "Deep: Grad-CAM\nvs. channel (rho)", None),
+              ("gxi_share_hybrid", "Hybrid:\n|gradient x input|", None),
+              ("occlusion_dF1", "Hybrid: F1 drop\nwhen occluded", "occlusion_dF1_std")]
     panels = [p for p in panels if p[0] in t]
-    fig, ax = plt.subplots(1, len(panels), figsize=(3.3 * len(panels), 4.2), sharey=True)
+    fig, ax = plt.subplots(1, len(panels), figsize=(6.5, 3.0), sharey=True)
     y = np.arange(len(t))
     for a, (col, title, err) in zip(ax, panels):
         v = t[col].to_numpy()
         a.barh(y, v, xerr=t[err] if err else None, color=np.where(v >= 0, "#3b6fb6", "#c0504d"), height=0.65,
                error_kw=dict(lw=0.8, capsize=2))
         a.axvline(0, color="k", lw=0.6)
-        a.set_title(title, fontsize=9)
-        a.tick_params(labelsize=8)
+        a.set_title(title, fontsize=7.5)
+        a.tick_params(labelsize=6.5)
         a.grid(axis="x", alpha=0.3)
     ax[0].set_yticks(y, t.index)
     rk = rep["ranking_agreement"]
     short = {"rho_cam_deep": "deep Grad-CAM", "rho_cam_hybrid": "hybrid Grad-CAM",
              "gxi_share_hybrid": "gradient x input", "occlusion_dF1": "occlusion"}
-    note = ",  ".join(f"{short[k.split(' ~ ')[0]]} {v['rho']:+.2f} (p={v['p']:.2f})"
+    note = ", ".join(f"{short[k.split(' ~ ')[0]]} {v['rho']:+.2f}"
                       for k, v in rk.items() if k.endswith("~ rf_importance"))
-    fig.suptitle("Which classical change cues matter? KATE-CD test, channels sorted by RF importance", fontsize=10)
-    fig.text(0.5, 0.01, "Spearman rank agreement with the RF ranking:  " + note, ha="center", fontsize=8.5)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
-    fig.savefig(FIGURES / "xai_channels.png", dpi=130)
+    fig.text(0.5, 0.01, "Rank agreement with RF: " + note, ha="center", fontsize=6.5)
+    fig.tight_layout(rect=(0, 0.05, 1, 1), pad=0.3)
+    fig.savefig(FIGURES / "xai_channels.png", dpi=300)
     plt.close(fig)
 
 

@@ -20,3 +20,6 @@ report/*.blg
 report/*.blg
 report/*.out
 dist/
+
+# personal presentation notes (not part of the submission)
+presentation/

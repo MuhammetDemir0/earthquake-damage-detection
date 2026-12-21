@@ -1,0 +1,15 @@
+\begin{tabular}{llccc}
+\toprule
+Deep arm & GPU & Seeds & Val F1 & Test F1 \\
+\midrule
+Default (256\,px crops, aligned) & RTX 4050 & 3 & 56.0\,$\pm$\,0.6 & 64.1\,$\pm$\,2.3 \\
+Default, other hardware & Apple M2 & 3 & 56.7\,$\pm$\,0.8 & 63.2\,$\pm$\,1.1 \\
+No radiometric alignment & RTX 4050 & 3 & 58.3\,$\pm$\,0.8 & 65.5\,$\pm$\,1.1 \\
+Whole 512\,px tiles & Apple M2 & 3 & 59.7\,$\pm$\,0.9 & 65.5\,$\pm$\,2.3 \\
+Whole 512\,px tiles, no alignment & Apple M2 & 3 & 59.8\,$\pm$\,0.4 & 66.7\,$\pm$\,0.2 \\
+Whole 512\,px tiles, no alignment & RTX 4050 & 3 & 59.6\,$\pm$\,1.1 & 66.7\,$\pm$\,1.0 \\
+ResNet-50 encoder & Apple M2 & 2 & 56.7\,$\pm$\,1.2 & 67.6\,$\pm$\,0.1 \\
+Trained on MEDBFS only (zero-shot) & Apple M2 & 1 & 29.9 & 28.9 \\
+MEDBFS pre-training, KATE-CD fine-tuning & Apple M2 & 1 & 56.1 & 66.0 \\
+\bottomrule
+\end{tabular}

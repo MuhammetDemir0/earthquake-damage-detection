@@ -1,11 +1,11 @@
 """Download the demo files from the GitHub release: pretrained models (seed 0) and the Islahiye scene.
 
-    python scripts/download_models.py            # both arms + Islahiye scene
-    python scripts/download_models.py deep       # one arm
+    python scripts/download_models.py            # all models + Islahiye scene
+    python scripts/download_models.py deep       # one model
     python scripts/download_models.py islahiye   # only the scene of the Islahiye tab
 
 The files (~100 MB each) are too large for git, so they live as assets of the release
-`models-v1`. Each zip unpacks into the repository root: runs/<arm>/seed0/ (weights, config, tuned
+`models-v1`. Each zip unpacks into the repository root: runs/<model>/seed0/ (weights, config, tuned
 threshold, metrics) and, for the hybrid arm, data/cache/default/stats.json (DIP feature statistics).
 The scene unpacks into data/realworld/islahiye/. Its images are JPEG-compressed for display; run
 quakecd.realworld.maxar for the original data. Sources and licences: ATTRIBUTION.txt in that folder.
@@ -30,6 +30,7 @@ TAG = "models-v1"
 ASSETS = {
     "deep": ("quakecd-deep-seed0.zip", "runs/deep/seed0/best.pth"),
     "hybrid": ("quakecd-hybrid-seed0.zip", "runs/hybrid/seed0/best.pth"),
+    "deep_512_noalign": ("quakecd-deep_512_noalign-seed0.zip", "runs/deep_512_noalign/seed0/best.pth"),
     "islahiye": ("quakecd-islahiye-scene.zip", "data/realworld/islahiye/deep/blocks_validated.gpkg"),
 }
 

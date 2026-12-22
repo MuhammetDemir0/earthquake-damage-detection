@@ -27,7 +27,8 @@ from quakecd.paths import ROOT, RUNS
 from quakecd.predict import load_run, predict
 from quakecd.realworld.maxar import REALWORLD
 
-ARMS = {"Deep: Siamese U-Net (RGB)": "deep", "Hybrid: U-Net + DIP feature branch": "hybrid"}
+ARMS = {"Deep: Siamese U-Net (RGB)": "deep", "Hybrid: U-Net + DIP feature branch": "hybrid",
+        "Deep 512 px, no alignment": "deep_512_noalign"}
 SHOW_FEATURES = ("absdiff", "cva_lab", "ssim_dissim", "sobel_change", "glcm_entropy_change", "lbp_chi2", "shadow")
 TP, FP, FN = np.array([40, 200, 70]), np.array([230, 40, 40]), np.array([40, 110, 255])
 GSD_KATE = 0.5  # m / px (KATE-CD 0.3-0.5 m; upper bound used for areas)
@@ -85,7 +86,7 @@ def run_kate(idx, arm, align, threshold):
     f = change_features(a2, b2)
     feats = [(b1, "post after histogram matching + CLAHE")]
     feats += [(colorize(f[CHANNELS.index(c)]), c) for c in SHOW_FEATURES]
-    md = (f"**{arm}** · threshold {threshold:.2f} · alignment {'on' if align else 'off'}\n\n"
+    md = (f"**{arm}** · threshold {threshold:.2f} · alignment {'on' if align and run.cfg['data']['align'] else 'off'}\n\n"
           f"| pixel F1 | IoU | precision | recall | predicted area | labelled area |\n|---|---|---|---|---|---|\n"
           f"| {s['f1']:.3f} | {s['iou']:.3f} | {s['precision']:.3f} | {s['recall']:.3f} | "
           f"{pred.sum() * GSD_KATE ** 2:,.0f} m² | {p.mask.sum() * GSD_KATE ** 2:,.0f} m² |\n\n"

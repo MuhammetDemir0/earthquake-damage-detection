@@ -43,10 +43,11 @@ these channel rankings with the Random-Forest importance.
 
 ## Pretrained models
 Checkpoints (~100 MB each) are too large for git and are attached to the GitHub release `models-v1`.
-The demo models (deep and hybrid arm, seed 0) download into `runs/` with:
+The demo models (deep and hybrid arm, and the deep arm trained on whole 512 px tiles without
+radiometric alignment; seed 0 each) download into `runs/` with:
 ```
 gh auth login                      # once
-python scripts/download_models.py  # or one of: deep, hybrid, islahiye
+python scripts/download_models.py  # or one of: deep, hybrid, deep_512_noalign, islahiye
 ```
 The same command also downloads the Islahiye scene of the demo (~85 MB, JPEG-compressed) into
 `data/realworld/islahiye/`. Images: Maxar Open Data (CC BY-NC 4.0); grading: Copernicus EMS EMSR648,

@@ -45,9 +45,12 @@ these channel rankings with the Random-Forest importance.
 Checkpoints (~100 MB each) are too large for git and are attached to the GitHub release `models-v1`.
 The demo models (deep and hybrid arm, seed 0) download into `runs/` with:
 ```
-gh auth login                      # once; the repository is private
-python scripts/download_models.py  # or: python scripts/download_models.py deep
+gh auth login                      # once
+python scripts/download_models.py  # or one of: deep, hybrid, islahiye
 ```
+The same command also downloads the Islahiye scene of the demo (~85 MB, JPEG-compressed) into
+`data/realworld/islahiye/`. Images: Maxar Open Data (CC BY-NC 4.0); grading: Copernicus EMS EMSR648,
+© European Union, 2023.
 Metrics, per-image scores and configs of every run (all arms, all seeds, ablations) are tracked in
 `runs/`, so the report tables can be rebuilt without training: `python scripts/make_report_tables.py`.
 
@@ -59,7 +62,7 @@ python app/gradio_app.py             # http://127.0.0.1:7860
 ```
 Three tabs: KATE-CD test pairs (deep vs hybrid, alignment on/off, TP/FP/FN map, scores, DIP feature maps),
 your own pre/post pair (any size, sliding-window inference with local co-registration), and the Islahiye
-Maxar scene next to the Copernicus grading (shown once the real-world study below has been run).
+Maxar scene next to the Copernicus grading (shown once the scene is downloaded with the command above).
 Python API used by the demo and the scene study: `quakecd.predict.load_run` / `predict`.
 
 ## Real-world study (unlabelled Maxar scene, Copernicus validation)

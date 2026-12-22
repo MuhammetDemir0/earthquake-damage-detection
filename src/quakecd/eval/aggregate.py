@@ -18,7 +18,7 @@ from quakecd.paths import RUNS
 # Nayir et al. (2025), KATE-CD benchmark. Values are read from the released checkpoint file names
 # (github.com/cscrs/kate-cd, run script), most likely validation scores recorded during training.
 # Their evaluate.py uses the same definition as ours (micro TP/FP/FN of the damaged class).
-# TODO: confirm against Table II of the paper before the final report.
+# Not checked against the full paper, which we could not access; the report says so.
 PUBLISHED = {
     "ResNet-CD (Nayir et al., 2025)": {"pixel_f1": 0.2945, "pixel_iou": 0.1975, "pixel_oa": 0.9593},
     "effSAM-CD (Nayir et al., 2025)": {"pixel_f1": 0.3244, "pixel_iou": 0.2282, "pixel_oa": 0.9658},

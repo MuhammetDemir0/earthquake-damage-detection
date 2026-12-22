@@ -11,6 +11,7 @@ runs/**/*.npz
 runs/logs/
 *.pth
 *.ckpt
+report/main.pdf
 report/*.aux
 report/*.log
 report/*.out

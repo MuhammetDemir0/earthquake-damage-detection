@@ -27,7 +27,8 @@ from quakecd.paths import ROOT, RUNS
 from quakecd.predict import load_run, predict
 from quakecd.realworld.maxar import REALWORLD
 
-ARMS = {"Deep: Siamese U-Net (RGB)": "deep", "Hybrid: U-Net + DIP feature branch": "hybrid"}
+ARMS = {"Deep: Siamese U-Net (RGB)": "deep", "Hybrid: U-Net + DIP feature branch": "hybrid",
+        "Deep 512 px, no alignment (best)": "deep_crop512_noalign"}
 SHOW_FEATURES = ("absdiff", "cva_lab", "ssim_dissim", "sobel_change", "glcm_entropy_change", "lbp_chi2", "shadow")
 TP, FP, FN = np.array([40, 200, 70]), np.array([230, 40, 40]), np.array([40, 110, 255])
 GSD_KATE = 0.5  # m / px (KATE-CD 0.3-0.5 m; upper bound used for areas)

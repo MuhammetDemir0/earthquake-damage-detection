@@ -1,0 +1,16 @@
+\begin{tabular}{ll rr rr}
+\toprule
+ & & \multicolumn{2}{c}{Tiles, predicted} & \multicolumn{2}{c}{Pixels, predicted} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Method & Actual & damaged & intact & damaged & intact \\
+\midrule
+SLIC + Random Forest & damaged & 252 (74.3) & 87 (25.7) & 350{,}078 (41.5) & 494{,}218 (58.5) \\
+ & intact & 417 (28.1) & 1{,}068 (71.9) & 764{,}931 (2.6) & 28{,}275{,}189 (97.4) \\
+\addlinespace
+Deep: Siamese U-Net & damaged & 243 (71.7) & 96 (28.3) & 487{,}385 (57.7) & 356{,}911 (42.3) \\
+ & intact & 63 (4.2) & 1{,}422 (95.8) & 186{,}410 (0.6) & 28{,}853{,}710 (99.4) \\
+\addlinespace
+Hybrid: U-Net + DIP & damaged & 246 (72.6) & 93 (27.4) & 507{,}919 (60.2) & 336{,}377 (39.8) \\
+ & intact & 86 (5.8) & 1{,}399 (94.2) & 225{,}161 (0.8) & 28{,}814{,}959 (99.2) \\
+\bottomrule
+\end{tabular}

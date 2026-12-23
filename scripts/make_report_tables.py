@@ -139,6 +139,29 @@ def main() -> None:
         r"Method & Seeds & F1 & IoU & Prec. & Rec. & OA & Acc. & F1 & Det. rate \\", r"\midrule",
         *rows, r"\bottomrule", r"\end{tabular}", ""]), encoding="utf-8")
 
+    # ---- Table: confusion matrices (test), counts summed over seeds ----
+    rows = []
+    for exp, label in ARMS[1:4]:
+        reps = load(exp)
+        c = {lv: {k: sum(r[lv][k] for r in reps) for k in ("tp", "fn", "fp", "tn")} for lv in ("tile", "pixel")}
+        for i, (actual, hit, miss) in enumerate((("damaged", "tp", "fn"), ("intact", "fp", "tn"))):
+            cells = []
+            for lv in ("tile", "pixel"):
+                n = c[lv][hit] + c[lv][miss]
+                cells += [f"{c[lv][k]:,}".replace(",", "{,}") + f" ({100 * c[lv][k] / n:.1f})" for k in (hit, miss)]
+            rows.append(f"{label if i == 0 else ''} & {actual} & " + " & ".join(cells) + r" \\")
+        for k, v in c["tile"].items():
+            macros[macro_name(exp, "conf tile", k)] = f"{v:,}".replace(",", "{,}")
+        macros[macro_name(exp, "conf tile damaged")] = str(c["tile"]["tp"] + c["tile"]["fn"])
+        macros[macro_name(exp, "conf tile intact")] = f"{c['tile']['fp'] + c['tile']['tn']:,}".replace(",", "{,}")
+        rows.append(r"\addlinespace")
+    (TAB / "confusion.tex").write_text("\n".join([
+        r"\begin{tabular}{ll rr rr}", r"\toprule",
+        r" & & \multicolumn{2}{c}{Tiles, predicted} & \multicolumn{2}{c}{Pixels, predicted} \\",
+        r"\cmidrule(lr){3-4}\cmidrule(lr){5-6}",
+        r"Method & Actual & damaged & intact & damaged & intact \\", r"\midrule",
+        *rows[:-1], r"\bottomrule", r"\end{tabular}", ""]), encoding="utf-8")
+
     # ---- Table: comparison with published (validation split) ----
     rows = []
     for name, v in PUBLISHED.items():

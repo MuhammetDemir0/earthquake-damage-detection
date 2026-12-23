@@ -364,6 +364,19 @@ tile accuracy of \DeepTileAccuracy\,\%, above the 90\,\% target stated in our pr
 the Random Forest. Its remaining errors are mostly missed parts of large rubble fields (recall
 \DeepPixelRecall\,\% vs.\ precision \DeepPixelPrecision\,\%).
 
+\begin{table}[!htbp]
+\centering
+\caption{Confusion matrices on the test split, counts summed over the three seeds (percentage of the actual
+class in brackets).}
+\label{tab:confusion}
+\small\input{tables/confusion.tex}
+\end{table}
+
+\textbf{Confusion matrices.} \Cref{tab:confusion} shows where the errors fall. Over three seeds the deep arm
+finds \DeepConfTileTp{} of \DeepConfTileDamaged{} damaged tiles and raises \DeepConfTileFp{} false alarms on
+\DeepConfTileIntact{} intact ones. The Random Forest finds slightly more damaged tiles (\ClassicalRfConfTileTp),
+but with \ClassicalRfConfTileFp{} false alarms: the gain of the network lies in rejecting changes that are not damage.
+
 \textbf{Hybrid.} With the full training set the DIP branch does not change the mean F1
 (\HybridPixelFscore\,\% vs.\ \DeepPixelFscore\,\%; paired difference \GappairedFull{} points, 95\,\% CI
 \GapciFull), but it shifts the operating point to
